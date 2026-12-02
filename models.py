@@ -254,14 +254,9 @@ class DispatchPlan(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     plan_type: Mapped[str] = mapped_column(String, default="switching")  # "switching" | "transfer" (future)
     origin_location_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("tracks.id"), nullable=True)
-    location_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("locations.id"), nullable=True)
     destination_location_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("tracks.id"), nullable=True)
-    setout_ids_json: Mapped[str]           = mapped_column(String, default="[]")
-    pickup_ids_json: Mapped[str]           = mapped_column(String, default="[]")
-    spots_ids_json:  Mapped[str]           = mapped_column(String, default="[]")
     power_ids_json:  Mapped[str]           = mapped_column(String, default="[]")
     caboose_id:      Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("cars.id"), nullable=True)
-    available_spots: Mapped[int]           = mapped_column(Integer, default=0)
     built_at: Mapped[Optional[float]] = mapped_column(nullable=True)
     status: Mapped[str] = mapped_column(String, default="draft")  # "draft" | "active" | "complete"
     train_number: Mapped[Optional[str]] = mapped_column(String, nullable=True)
@@ -271,3 +266,30 @@ class DispatchPlan(Base):
     conductor: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     special_instructions: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     warnings_json: Mapped[str] = mapped_column(String, default="[]")
+
+    stops: Mapped[List["DispatchPlanStop"]] = relationship(
+        "DispatchPlanStop", back_populates="plan",
+        order_by="DispatchPlanStop.position", cascade="all, delete-orphan",
+    )
+
+
+class DispatchPlanStop(Base):
+    """One switching-area stop along a DispatchPlan's route, in route order
+    (`position`). location_id/setout_ids_json/pickup_ids_json/spots_ids_json/
+    available_spots used to live directly on DispatchPlan (single-area only);
+    issue #80 moved them here to allow multiple stops per plan."""
+    __tablename__ = "dispatch_plan_stop"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    plan_id: Mapped[int] = mapped_column(Integer, ForeignKey("dispatch_plan.id"), nullable=False)
+    location_id: Mapped[int] = mapped_column(Integer, ForeignKey("locations.id"), nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)  # 0-indexed route order
+    setout_ids_json: Mapped[str] = mapped_column(String, default="[]")
+    pickup_ids_json: Mapped[str] = mapped_column(String, default="[]")
+    spots_ids_json: Mapped[str] = mapped_column(String, default="[]")
+    available_spots: Mapped[int] = mapped_column(Integer, default=0)
+    special_instructions: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    status: Mapped[str] = mapped_column(String, default="pending", server_default="pending")  # "pending" | "done"
+
+    plan: Mapped["DispatchPlan"] = relationship("DispatchPlan", back_populates="stops")
+    location: Mapped["Location"] = relationship("Location")

@@ -6,7 +6,7 @@
 
 from models import Location, SessionClock
 from routers.automation import industry_weight, weighted_shuffle
-from routers.dispatcher import _run_build_algorithm
+from routers.dispatcher import _run_multi_stop_build
 from routers.session import _build_session_plan
 from tests.conftest import make_car, make_commodity_map, make_industry, make_location, make_waybill
 
@@ -180,8 +180,8 @@ def test_dispatcher_outbound_excludes_still_dwelling_car(db_session):
     ready_car.dwell_turns_required = 3
     db_session.commit()
 
-    _, outbound, _, _, warnings = _run_build_algorithm(origin.id, area.id, dest_yard.id, db_session)
-    outbound_ids = {c.id for c in outbound}
+    stops, warnings = _run_multi_stop_build(origin.id, [area.id], dest_yard.id, db_session)
+    outbound_ids = {c.id for c in stops[0]["pickups"]}
     assert dwelling_car.id not in outbound_ids
     assert ready_car.id in outbound_ids
     assert any("dwelling" in w for w in warnings)

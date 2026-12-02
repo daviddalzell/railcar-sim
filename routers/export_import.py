@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from starlette.requests import Request
 
 from database import get_db
-from models import Car, CarType, CommodityCarTypeMap, DispatchPlan, Industry, Location, MovementLog, Track, Waybill
+from models import Car, CarType, CommodityCarTypeMap, DispatchPlan, DispatchPlanStop, Industry, Location, MovementLog, Track, Waybill
 from converters import row_to_dict
 from schemas import CarImportCommit
 
@@ -131,6 +131,7 @@ def export_data(db: Session = Depends(get_db)):
         "waybills":               [row_to_dict(r) for r in db.query(Waybill).all()],
         "movement_logs":          [row_to_dict(r) for r in db.query(MovementLog).all()],
         "dispatch_plan":          [row_to_dict(r) for r in db.query(DispatchPlan).all()],
+        "dispatch_plan_stop":     [row_to_dict(r) for r in db.query(DispatchPlanStop).all()],
     }
     payload = {"version": 1, "exported_at": datetime.utcnow().isoformat(), "tables": tables}
     buf = io.BytesIO()
@@ -199,7 +200,9 @@ async def import_data(request: Request, file: UploadFile = File(...), db: Sessio
     # Old format has "switching_areas" + "locations"; new format has "locations" + "tracks".
     is_new_format = "tracks" in tables
 
-    # Clear in reverse FK order
+    # Clear in reverse FK order — DispatchPlanStop is a child of DispatchPlan
+    # (issue #80) and must clear first.
+    db.query(DispatchPlanStop).delete(synchronize_session=False)
     db.query(DispatchPlan).delete(synchronize_session=False)
     db.query(MovementLog).delete(synchronize_session=False)
     db.query(Waybill).delete(synchronize_session=False)
@@ -231,7 +234,38 @@ async def import_data(request: Request, file: UploadFile = File(...), db: Sessio
     import_table(db, Car,                 tables.get("cars", []))
     import_table(db, Waybill,            tables.get("waybills", []))
     import_table(db, MovementLog,         tables.get("movement_logs", []))
-    import_table(db, DispatchPlan,        tables.get("dispatch_plan", []))
+
+    # DispatchPlanStop (issue #80): old backups have no "dispatch_plan_stop"
+    # key at all — their dispatch_plan rows still carry the legacy flat
+    # location_id/setout_ids_json/pickup_ids_json/spots_ids_json/
+    # available_spots fields directly. import_table() silently drops any key
+    # not in the *current* model's columns, so importing those rows as-is
+    # would "succeed" but produce every plan with zero stops. Synthesize one
+    # stop-0 row per legacy plan instead — mirroring the Alembic migration's
+    # own backfill — skipping any plan with no location_id (a legitimately
+    # area-less plan today; see models.py's DispatchPlanStop docstring).
+    dispatch_plan_rows = tables.get("dispatch_plan", [])
+    is_new_dispatch_format = "dispatch_plan_stop" in tables
+    if not is_new_dispatch_format:
+        synthesized_stops = []
+        for row in dispatch_plan_rows:
+            if row.get("location_id") is None:
+                continue
+            synthesized_stops.append({
+                "plan_id": row["id"],
+                "location_id": row["location_id"],
+                "position": 0,
+                "setout_ids_json": row.get("setout_ids_json", "[]"),
+                "pickup_ids_json": row.get("pickup_ids_json", "[]"),
+                "spots_ids_json": row.get("spots_ids_json", "[]"),
+                "available_spots": row.get("available_spots", 0),
+                "status": "pending",
+            })
+    import_table(db, DispatchPlan, dispatch_plan_rows)
+    if is_new_dispatch_format:
+        import_table(db, DispatchPlanStop, tables.get("dispatch_plan_stop", []))
+    else:
+        import_table(db, DispatchPlanStop, synthesized_stops)
     db.commit()
     result: dict = {"ok": True, "photos_imported": len(photo_remap)}
     if photo_errors:
