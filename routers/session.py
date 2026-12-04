@@ -357,14 +357,15 @@ def session_end(request: Request, req: SessionEndRequest, db: Session = Depends(
         db.refresh(car)
         updated.append(car_to_dict(car))
 
-    # Every other non-power car dwelled through this session unmoved — advance its clock.
-    db.query(Car).filter(
-        Car.car_type.notin_(POWER_CAR_TYPES), Car.id.notin_(touched_ids)
-    ).update({Car.dwell_turns_elapsed: Car.dwell_turns_elapsed + 1}, synchronize_session=False)
-    db.commit()
-    clear_session_clock(db)
-    tenant = getattr(request.state, "tenant", None)
-    slug = getattr(tenant, "slug", None) or "local"
-    sid = request.headers.get("X-Subscriber-Id", "")
-    ops_events.broadcast(slug, "session_ended", {"moves_completed": moves_completed}, exclude_sid=sid)
+    if req.final:
+        # Every other non-power car dwelled through this session unmoved — advance its clock.
+        db.query(Car).filter(
+            Car.car_type.notin_(POWER_CAR_TYPES), Car.id.notin_(touched_ids)
+        ).update({Car.dwell_turns_elapsed: Car.dwell_turns_elapsed + 1}, synchronize_session=False)
+        db.commit()
+        clear_session_clock(db)
+        tenant = getattr(request.state, "tenant", None)
+        slug = getattr(tenant, "slug", None) or "local"
+        sid = request.headers.get("X-Subscriber-Id", "")
+        ops_events.broadcast(slug, "session_ended", {"moves_completed": moves_completed}, exclude_sid=sid)
     return {"updated": updated}

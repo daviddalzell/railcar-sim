@@ -103,6 +103,7 @@ function _startSessionFromPlan(plan) {
     warnings: plan.warnings || [],
     cars: [
       ...plan.arrivals.map(c => ({
+        rowId: String(c.id),
         id: c.id,
         marks: `${c.reporting_marks || "—"} ${c.car_number || ""}`.trim(),
         carType: c.car_type,
@@ -120,6 +121,7 @@ function _startSessionFromPlan(plan) {
         conflictDecision: null,
       })),
       ...plan.departures.map(c => ({
+        rowId: String(c.id),
         id: c.id,
         marks: `${c.reporting_marks || "—"} ${c.car_number || ""}`.trim(),
         carType: c.car_type,
@@ -135,6 +137,7 @@ function _startSessionFromPlan(plan) {
         status: "pending",
       })),
       ...(plan.spots || []).map(c => ({
+        rowId: String(c.id),
         id: c.id,
         marks: `${c.reporting_marks || "—"} ${c.car_number || ""}`.trim(),
         carType: c.car_type,
@@ -240,7 +243,7 @@ function _seedConflictDecisions(incoming, available, typeMatch) {
     return a.priority - b.priority;
   });
   sorted.forEach((car, i) => {
-    const sc = appState.session.cars.find(c => c.id === car.id);
+    const sc = appState.session.cars.find(c => c.rowId === car.rowId);
     if (sc && sc.conflictDecision == null) {
       sc.conflictDecision = i < available ? "spot" : "hold";
     }
@@ -324,7 +327,7 @@ function carTypeMatchesIndustry(car, ind) {
 
 function _commitConflictDecisions(conflict) {
   conflict.cars.forEach(car => {
-    const sc = appState.session.cars.find(c => c.id === car.id);
+    const sc = appState.session.cars.find(c => c.rowId === car.rowId);
     if (sc && sc.conflictDecision === "hold") sc.status = "cp";
   });
   saveSession();
@@ -470,8 +473,17 @@ function sessionProgress() {
   return { total, done, cp, pending };
 }
 
-function markCar(carId, status) {
-  const car = appState.session && appState.session.cars.find(c => c.id === carId);
+function stopProgress(stopIndex) {
+  const cars = appState.session.cars.filter(c => c.stopIndex === stopIndex);
+  const total   = cars.length;
+  const done    = cars.filter(c => c.status === "done").length;
+  const cp      = cars.filter(c => c.status === "cp").length;
+  const pending = cars.filter(c => c.status === "pending").length;
+  return { total, done, cp, pending };
+}
+
+function markCar(rowId, status) {
+  const car = appState.session && appState.session.cars.find(c => c.rowId === rowId);
   if (!car) return;
   // toggle: clicking the same status again resets to pending
   car.status = car.status === status ? "pending" : status;
@@ -574,10 +586,6 @@ function renderActiveSession() {
     loadOperations();
   });
 
-  const arrivals   = appState.session.cars.filter(c => c.group === "arrivals");
-  const departures = appState.session.cars.filter(c => c.group === "departures");
-  const spots      = appState.session.cars.filter(c => c.group === "spots");
-
   function carRow(car) {
     const statusClass = car.status === "done" ? " done" : car.status === "cp" ? " cp" : "";
     const sessionDefImg = defaultCarImage(car.carType);
@@ -587,7 +595,7 @@ function renderActiveSession() {
         ? `<div class="session-car-thumb clickable-thumb" data-id="${car.id}"><img src="${sessionDefImg}" alt="${car.carType}" style="width:100%;height:100%;object-fit:contain;" /></div>`
         : `<div class="session-car-thumb no-photo-thumb clickable-thumb" data-id="${car.id}">${car.carType}</div>`;
     return `
-      <div class="session-car-row${statusClass}" id="session-row-${car.id}">
+      <div class="session-car-row${statusClass}" id="session-row-${car.rowId}">
         ${thumb}
         <div class="session-car-info">
           <span class="session-car-marks">${car.marks} <span class="muted">${car.carType}</span></span>
@@ -595,60 +603,111 @@ function renderActiveSession() {
         </div>
         ${car.industryName ? `<span class="industry-tag">${car.industryName}</span>` : ''}
         <div class="session-btn-row">
-          <button class="outline small session-done-btn${car.status === "done" ? " active-btn" : ""}" data-id="${car.id}">✓ Done</button>
-          <button class="outline small session-cp-btn${car.status === "cp" ? " active-btn" : ""}" data-id="${car.id}">✗ CP</button>
+          <button class="outline small session-done-btn${car.status === "done" ? " active-btn" : ""}" data-row-id="${car.rowId}">✓ Done</button>
+          <button class="outline small session-cp-btn${car.status === "cp" ? " active-btn" : ""}" data-row-id="${car.rowId}">✗ CP</button>
         </div>
       </div>`;
+  }
+
+  function workGroupsHtml(cars) {
+    const arrivals   = cars.filter(c => c.group === "arrivals");
+    const spots      = cars.filter(c => c.group === "spots");
+    const departures = cars.filter(c => c.group === "departures");
+    let html = "";
+    if (arrivals.length)   html += `<p class="session-section-title">Set out from staging (${arrivals.length})</p>` + arrivals.map(carRow).join("");
+    if (spots.length)      html += `<p class="session-section-title">Cars to spot (${spots.length})</p>` + spots.map(carRow).join("");
+    if (departures.length) html += `<p class="session-section-title">Pick up for staging (${departures.length})</p>` + departures.map(carRow).join("");
+    return html;
   }
 
   // Power strip (non-interactive)
   const powerHtml = renderPowerStrip(appState.session.power, appState.session.caboose);
 
-  const noWork = !arrivals.length && !departures.length && !spots.length;
+  const stops = appState.session.stops || [];
   let html = powerHtml;
-  if (noWork) {
-    html += `<p class="muted" style="text-align:center;padding:1.5rem">No cars to work this session.</p>`;
+
+  if (stops.length > 1) {
+    // Multi-stop session: one group per stop, each with its own "Finished at
+    // Location X" action — the operator works and clears stops one at a time
+    // as they physically reach each one, rather than one combined list.
+    stops.forEach((stop, i) => {
+      const finished = stop.status === "done";
+      html += `<div class="session-stop-group${finished ? " session-stop-finished" : ""}">`;
+      if (finished) {
+        html += `<p class="session-section-title">✓ Finished at ${stop.locationName} — ${stop.finishedDoneCount || 0} done, ${stop.finishedCpCount || 0} CP</p>`;
+      } else {
+        const stopCars = appState.session.cars.filter(c => c.stopIndex === i);
+        const { pending: stopPending } = stopProgress(i);
+        html += `
+          <div class="session-stop-header" style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem">
+            <h4 style="margin:0.5rem 0">Stop ${i + 1} — ${stop.locationName}</h4>
+            <button class="outline small stop-finish-btn" data-stop-index="${i}"${stopPending === 0 ? "" : " disabled"}>Finished at ${stop.locationName}</button>
+          </div>`;
+        if (stop.specialInstructions) html += `<p class="muted small">${stop.specialInstructions}</p>`;
+        html += stopCars.length
+          ? workGroupsHtml(stopCars)
+          : `<p class="muted small" style="padding:0.25rem 0">No cars to work at this stop.</p>`;
+      }
+      html += `</div>`;
+    });
   } else {
-    if (arrivals.length) {
-      html += `<p class="session-section-title">Set out from staging (${arrivals.length})</p>`;
-      html += arrivals.map(carRow).join("");
-    }
-    if (spots.length) {
-      html += `<p class="session-section-title">Cars to spot (${spots.length})</p>`;
-      html += spots.map(carRow).join("");
-    }
-    if (departures.length) {
-      html += `<p class="session-section-title">Pick up for staging (${departures.length})</p>`;
-      html += departures.map(carRow).join("");
-    }
+    const noWork = !appState.session.cars.length;
+    html += noWork
+      ? `<p class="muted" style="text-align:center;padding:1.5rem">No cars to work this session.</p>`
+      : workGroupsHtml(appState.session.cars);
   }
   $("#ops-list").innerHTML = html;
 
   $$(".session-done-btn").forEach(btn => {
-    btn.addEventListener("click", () => markCar(parseInt(btn.dataset.id), "done"));
+    btn.addEventListener("click", () => markCar(btn.dataset.rowId, "done"));
   });
   $$(".session-cp-btn").forEach(btn => {
-    btn.addEventListener("click", () => markCar(parseInt(btn.dataset.id), "cp"));
+    btn.addEventListener("click", () => markCar(btn.dataset.rowId, "cp"));
+  });
+  $$(".stop-finish-btn").forEach(btn => {
+    btn.addEventListener("click", () => handleFinishStop(parseInt(btn.dataset.stopIndex)));
   });
   updateSessionBar();
 }
 
-async function handleEndSession() {
-  const cpCars = appState.session.cars.filter(c => c.status === "cp");
-  const doneCars = appState.session.cars.filter(c => c.status === "done");
+// Set right before the CP-resolution dialog opens (or bypassed straight to
+// commitSessionEnd when there's nothing to resolve); read back by the
+// dialog's confirm handler, since that handler is wired once at parse time
+// and has no other way to know whether this is a whole-session end or a
+// single stop's "Finished at Location X".
+let pendingEndContext = null;
 
+async function handleEndSession() {
+  const doneCars = appState.session.cars.filter(c => c.status === "done");
+  const cpCars   = appState.session.cars.filter(c => c.status === "cp");
   if (!doneCars.length && !cpCars.length) {
     showToast("No cars have been marked — work some cars first.", "warn");
     return;
   }
+  pendingEndContext = { stopIndex: null, isFinal: true, doneCars };
+  await beginEndSessionFlow(cpCars);
+}
 
+async function handleFinishStop(stopIndex) {
+  const stopCars = appState.session.cars.filter(c => c.stopIndex === stopIndex);
+  const doneCars = stopCars.filter(c => c.status === "done");
+  const cpCars   = stopCars.filter(c => c.status === "cp");
+  if (!doneCars.length && !cpCars.length && stopCars.length) {
+    showToast("No cars have been marked at this stop yet — work some cars first.", "warn");
+    return;
+  }
+  const isFinal = appState.session.stops.every((s, i) => i === stopIndex || s.status === "done");
+  pendingEndContext = { stopIndex, isFinal, doneCars };
+  await beginEndSessionFlow(cpCars);
+}
+
+async function beginEndSessionFlow(cpCars) {
   if (cpCars.length) {
-    // Show CP resolution dialog
     const locOptions = appState.locations.map(l => `<option value="${l.id}">${l.name} (${l.location_type})</option>`).join("");
     $("#cp-car-list").innerHTML = cpCars.map(car => `
       <div class="cp-car-row">
         <span class="cp-car-label">${car.marks} <span class="muted">${car.carType}</span></span>
-        <select class="cp-location-select" data-id="${car.id}">
+        <select class="cp-location-select" data-row-id="${car.rowId}" data-car-id="${car.id}">
           <option value="">— pick location —</option>
           ${locOptions}
         </select>
@@ -656,36 +715,49 @@ async function handleEndSession() {
     `).join("");
     $("#end-session-dialog").showModal();
   } else {
-    await commitEndSession([]);
+    await commitSessionEnd([], pendingEndContext);
   }
 }
 
-async function commitEndSession(cpCars) {
+async function commitSessionEnd(cpPayload, { stopIndex, isFinal, doneCars }) {
   const payload = [
-    ...appState.session.cars.filter(c => c.status === "done").map(c => ({ car_id: c.id, status: "done" })),
-    ...cpCars,
+    ...doneCars.map(c => ({ car_id: c.id, status: "done" })),
+    ...cpPayload,
   ];
   const btn = $("#btn-confirm-end-session");
   try {
     await withLoading(btn || document.body, "Finishing…", async () => {
-      const result = await api("POST", "/api/session/end", { cars: payload });
-      stopClock();
-      track("session_completed", { moves_completed: result.updated.length });
-      if (appState.session?.planId) {
-        try { await api("PATCH", `/api/dispatcher/plan/${appState.session.planId}/status`, { status: "complete" }); } catch {}
-      }
-      appState.session = null;
-      saveSession();
-      updateSessionBar();
-      restoreDispatcher();
+      const result = await api("POST", "/api/session/end", { cars: payload, final: isFinal });
       result.updated.forEach(updated => {
         const idx = appState.cars.findIndex(c => c.id === updated.id);
         if (idx !== -1) appState.cars[idx] = updated;
       });
       renderCarGrid();
-      if (btn) $("#end-session-dialog").close();
-      showToast(`Session complete — ${result.updated.length} car(s) updated.`, "success");
-      loadOperations();
+
+      if (isFinal) {
+        stopClock();
+        track("session_completed", { moves_completed: result.updated.length });
+        if (appState.session?.planId) {
+          try { await api("PATCH", `/api/dispatcher/plan/${appState.session.planId}/status`, { status: "complete" }); } catch {}
+        }
+        appState.session = null;
+        saveSession();
+        updateSessionBar();
+        restoreDispatcher();
+        if (btn) $("#end-session-dialog").close();
+        showToast(`Session complete — ${result.updated.length} car(s) updated.`, "success");
+        loadOperations();
+      } else {
+        const stop = appState.session.stops[stopIndex];
+        stop.status = "done";
+        stop.finishedDoneCount = doneCars.length;
+        stop.finishedCpCount = cpPayload.length;
+        appState.session.cars = appState.session.cars.filter(c => c.stopIndex !== stopIndex);
+        saveSession();
+        if (btn) $("#end-session-dialog").close();
+        showToast(`Finished at ${stop.locationName}.`, "success");
+        renderActiveSession();
+      }
     });
   } catch (err) {
     showToast("Error ending session: " + err.message, "error");
@@ -697,15 +769,15 @@ $("#btn-cancel-end-session").addEventListener("click", () => $("#end-session-dia
 
 $("#btn-confirm-end-session").addEventListener("click", async () => {
   const cpSelects = $$(".cp-location-select");
-  const cpCars = [];
+  const cpPayload = [];
   for (const sel of cpSelects) {
     if (!sel.value) {
       showToast("Please select a location for every CP car.", "warn");
       return;
     }
-    cpCars.push({ car_id: parseInt(sel.dataset.id), status: "cp", location_id: parseInt(sel.value) });
+    cpPayload.push({ car_id: parseInt(sel.dataset.carId), status: "cp", location_id: parseInt(sel.value) });
   }
-  await commitEndSession(cpCars);
+  await commitSessionEnd(cpPayload, pendingEndContext);
 });
 
 // ── Layout Status strip ───────────────────────────────────────────────────────
@@ -779,28 +851,70 @@ $("#btn-toggle-layout-status").addEventListener("click", () => {
 // ── Dispatcher ────────────────────────────────────────────────────────────────
 
 let dispatcherHintToken = 0;
+let hintDebounce = null;
+// One entry per stop row, in route order; null = row not yet picked. Always at least one entry.
+let dispStopAreaIds = [null];
+
+function currentStopIds() {
+  return dispStopAreaIds.filter(id => id != null);
+}
+
+function queueHintStripUpdate() {
+  clearTimeout(hintDebounce);
+  hintDebounce = setTimeout(updateDispatcherHintStrip, 300);
+}
+
+function renderStopSelects() {
+  const list = $("#disp-stops-list");
+  list.innerHTML = dispStopAreaIds.map((id, i) => {
+    const chosenElsewhere = new Set(dispStopAreaIds.filter((v, j) => j !== i && v != null));
+    const options = appState.switchingAreas
+      .filter(a => !chosenElsewhere.has(a.id))
+      .map(a => `<option value="${a.id}"${a.id === id ? " selected" : ""}>${a.name} (${a.current_car_count ?? 0}/${a.car_capacity})</option>`)
+      .join("");
+    return `
+    <div class="disp-stop-row" style="display:flex;gap:0.5rem;align-items:center;margin-bottom:0.35rem">
+      <select class="disp-stop-select" data-index="${i}" style="flex:1">
+        <option value="">— select stop ${i + 1} —</option>
+        ${options}
+      </select>
+      <button type="button" class="disp-stop-remove outline small secondary" data-index="${i}"${dispStopAreaIds.length === 1 ? " disabled" : ""} title="Remove stop">✕</button>
+    </div>`;
+  }).join("");
+
+  list.querySelectorAll(".disp-stop-select").forEach(sel => sel.addEventListener("change", () => {
+    dispStopAreaIds[parseInt(sel.dataset.index)] = sel.value ? parseInt(sel.value) : null;
+    renderStopSelects();
+    queueHintStripUpdate();
+  }));
+  list.querySelectorAll(".disp-stop-remove").forEach(btn => btn.addEventListener("click", () => {
+    if (dispStopAreaIds.length === 1) return;
+    dispStopAreaIds.splice(parseInt(btn.dataset.index), 1);
+    renderStopSelects();
+    queueHintStripUpdate();
+  }));
+}
 
 async function updateDispatcherHintStrip() {
   const strip = $("#disp-hint-strip");
   const originId = parseInt($("#disp-origin").value);
-  const areaId   = parseInt($("#disp-area").value);
-  const destId   = parseInt($("#disp-destination").value);
-  if (!originId || !areaId || !destId) { strip.innerHTML = ""; return; }
+  const locationIds = currentStopIds();
+  const destId = parseInt($("#disp-destination").value);
+  if (!originId || !locationIds.length || !destId) { strip.innerHTML = ""; return; }
 
   const token = ++dispatcherHintToken;
   strip.innerHTML = "Checking…";
   try {
     const preview = await api("POST", "/api/dispatcher/preview-plan", {
       origin_location_id: originId,
-      location_id: areaId,
+      location_ids: locationIds,
       destination_location_id: destId,
     });
     if (token !== dispatcherHintToken) return; // a newer selection superseded this request
-    const n = preview.inbound.length + preview.outbound.length + preview.local_spots.length;
+    const stops = preview.stops || [];
+    const n = stops.reduce((sum, s) => sum + s.setouts.length + s.pickups.length + s.spots.length, 0);
     const warnCount = (preview.warnings || []).length;
-    strip.innerHTML = `${preview.inbound.length} inbound · ${preview.outbound.length} outbound · ` +
-      `${preview.local_spots.length} local spot${preview.local_spots.length === 1 ? "" : "s"} · ` +
-      `${n} total` +
+    strip.innerHTML = `${stops.length} stop${stops.length === 1 ? "" : "s"} · ${n} car${n === 1 ? "" : "s"} total` +
       (warnCount ? ` · <span style="color:var(--color-warning,#d68910)">⚠ ${warnCount} warning${warnCount === 1 ? "" : "s"}</span>` : "");
   } catch {
     if (token === dispatcherHintToken) strip.innerHTML = "";
@@ -809,25 +923,26 @@ async function updateDispatcherHintStrip() {
 
 async function loadDispatcherPanel() {
   const originSel = $("#disp-origin");
-  const areaSel = $("#disp-area");
   const destSel = $("#disp-destination");
   const yardFilter = l => l.location_type === "staging" || l.location_type === "yard";
   const yardOptions = buildTrackOptgroups('<option value="">— select —</option>', yardFilter);
   originSel.innerHTML = yardOptions;
   destSel.innerHTML = yardOptions;
-  areaSel.innerHTML = '<option value="">— select area —</option>' +
-    appState.switchingAreas.map(a => `<option value="${a.id}">${a.name} (${a.current_car_count ?? 0}/${a.car_capacity})</option>`).join("");
+
+  dispStopAreaIds = [null];
+  renderStopSelects();
 
   // Default destination to origin (turn) when origin changes, unless user has set it explicitly
   originSel.addEventListener("change", () => {
     if (!destSel.value) destSel.value = originSel.value;
   });
 
-  let hintDebounce = null;
-  [originSel, areaSel, destSel].forEach(sel => sel.addEventListener("change", () => {
-    clearTimeout(hintDebounce);
-    hintDebounce = setTimeout(updateDispatcherHintStrip, 300);
-  }));
+  [originSel, destSel].forEach(sel => sel.addEventListener("change", queueHintStripUpdate));
+
+  $("#btn-add-stop").addEventListener("click", () => {
+    dispStopAreaIds.push(null);
+    renderStopSelects();
+  });
 
   try {
     dispatchPlans = await api("GET", "/api/dispatcher/plans") || [];
@@ -868,33 +983,49 @@ function renderDispatchPlanList() {
   });
 }
 
-function consistCarRowHtml(c, arrow, role, removable) {
+function consistCarRowHtml(c, arrow, role, removable, stopIndex) {
   const imgSrc = c.photo_path ? photoSrc(c.photo_path, c.photo_url) : (defaultCarImage(c.car_type) || null);
   const thumb = imgSrc
     ? `<div class="session-car-thumb"><img src="${imgSrc}" alt="${c.car_type}" /></div>`
     : `<div class="session-car-thumb no-photo-thumb">${c.car_type}</div>`;
   const dest = c.active_waybill?.destination_name || "?";
   const from = c.current_location_name || "?";
+  const stopAttr = stopIndex != null ? ` data-stop-index="${stopIndex}"` : "";
   return `
-  <div class="session-car-row" data-car-id="${c.id}" data-role="${role}">
+  <div class="session-car-row" data-car-id="${c.id}" data-role="${role}"${stopAttr}>
     ${thumb}
     <div class="session-car-info">
       <span class="session-car-marks">${c.reporting_marks || "—"} ${c.car_number || ""} <span class="muted">${c.car_type}</span></span>
       <span class="session-car-move">${arrow} ${from} → ${dest}</span>
     </div>
     ${c.active_waybill?.industry_name ? `<span class="industry-tag">${c.active_waybill.industry_name}</span>` : ""}
-    ${removable ? `<button type="button" class="car-row-remove" data-car-id="${c.id}" data-role="${role}" title="Remove from consist">✕</button>` : ""}
+    ${removable ? `<button type="button" class="car-row-remove" data-car-id="${c.id}" data-role="${role}"${stopAttr} title="Remove from consist">✕</button>` : ""}
   </div>`;
 }
 
 function renderDispatcherPreview(containerEl, preview, handlers) {
-  const groups = [
-    { label: "Set out", cars: preview.inbound || [], arrow: "➡", role: "inbound", empty: "No setouts planned." },
-    { label: "Spot locally", cars: preview.local_spots || [], arrow: "⬅", role: "local_spots", empty: "No local spots planned." },
-    { label: "Pick up", cars: preview.outbound || [], arrow: "⬅", role: "outbound", empty: "No pickups planned." },
-  ];
-  const total = groups.reduce((n, g) => n + g.cars.length, 0);
+  const stops = preview.stops || [];
+  const total = stops.reduce((n, s) => n + s.setouts.length + s.pickups.length + s.spots.length, 0);
   const warningHtml = (preview.warnings || []).map(w => `<li>${w}</li>`).join("");
+
+  const stopHtml = stops.map((stop, i) => {
+    const groups = [
+      { label: "Set out", cars: stop.setouts || [], arrow: "➡", role: "setouts", empty: "No setouts planned." },
+      { label: "Spot locally", cars: stop.spots || [], arrow: "⬅", role: "spots", empty: "No local spots planned." },
+      { label: "Pick up", cars: stop.pickups || [], arrow: "⬅", role: "pickups", empty: "No pickups planned." },
+    ];
+    return `
+      <div class="disp-preview-stop" style="margin-bottom:0.5rem">
+        ${stops.length > 1 ? `<p class="muted small" style="font-weight:600;margin:0.5rem 0 0.25rem">Stop ${i + 1} — ${stop.location_name}</p>` : ""}
+        ${groups.map(g => `
+          <details open>
+            <summary class="muted small" style="cursor:pointer;font-weight:600">${g.label} (${g.cars.length})</summary>
+            ${g.cars.length === 0
+              ? `<p class="muted small">${g.empty}</p>`
+              : g.cars.map(c => consistCarRowHtml(c, g.arrow, g.role, true, i)).join("")}
+          </details>`).join("")}
+      </div>`;
+  }).join("");
 
   containerEl.innerHTML = `
     <div class="panel-card" style="padding:0.75rem;margin:0.5rem 0">
@@ -904,13 +1035,7 @@ function renderDispatcherPreview(containerEl, preview, handlers) {
         <button type="button" class="disp-preview-cancel outline secondary">Cancel</button>
       </div>
       ${warningHtml ? `<ul class="muted small" style="color:var(--color-warning,#d68910);margin-bottom:0.5rem">${warningHtml}</ul>` : ""}
-      ${groups.map(g => `
-        <details open>
-          <summary class="muted small" style="cursor:pointer;font-weight:600">${g.label} (${g.cars.length})</summary>
-          ${g.cars.length === 0
-            ? `<p class="muted small">${g.empty}</p>`
-            : g.cars.map(c => consistCarRowHtml(c, g.arrow, g.role, true)).join("")}
-        </details>`).join("")}
+      ${stopHtml}
     </div>`;
 
   containerEl.querySelector(".disp-preview-confirm").addEventListener("click", handlers.onConfirm);
@@ -920,7 +1045,9 @@ function renderDispatcherPreview(containerEl, preview, handlers) {
     btn.addEventListener("click", () => {
       const carId = parseInt(btn.dataset.carId);
       const role = btn.dataset.role;
-      preview[role] = (preview[role] || []).filter(c => c.id !== carId);
+      const stopIndex = parseInt(btn.dataset.stopIndex);
+      const stop = preview.stops[stopIndex];
+      stop[role] = (stop[role] || []).filter(c => c.id !== carId);
       preview._removedIds = preview._removedIds || new Set();
       preview._removedIds.add(carId);
       renderDispatcherPreview(containerEl, preview, handlers);
@@ -950,7 +1077,7 @@ function renderConsistCard(plan) {
   const instrLabel = { free: "Notes", timetable_train_order: "Train Order", track_warrant: "Track Warrant" }[appState.opsMode] || "Notes";
 
   const route = plan.origin_name && plan.destination_name
-    ? `<div class="muted small consist-route">${plan.origin_name}${plan.location_name ? ` → ${plan.location_name}` : ""} → ${plan.destination_name}</div>`
+    ? `<div class="muted small consist-route">${[plan.origin_name, ...(plan.stops || []).map(s => s.location_name), plan.destination_name].filter(Boolean).join(" → ")}</div>`
     : "";
 
   // A completed plan no longer holds its power/caboose (mirrors the backend's
@@ -975,15 +1102,20 @@ function renderConsistCard(plan) {
 
   const carRow = c => consistCarRowHtml(c, c.role === "setout" ? "➡" : "⬅", c.role, false);
 
-  const setouts = plan.setouts || [];
-  const pickups = plan.pickups || [];
-  const spots   = plan.spots   || [];
-  const total   = setouts.length + pickups.length + spots.length;
+  const stops = plan.stops || [];
+  const total = stops.reduce((n, s) => n + (s.setouts?.length || 0) + (s.pickups?.length || 0) + (s.spots?.length || 0), 0);
 
-  let carListHtml = "";
-  if (setouts.length) carListHtml += `<p class="muted small" style="margin:0.25rem 0"><strong>Set out</strong></p>` + setouts.map(carRow).join("");
-  if (spots.length)   carListHtml += `<p class="muted small" style="margin:0.5rem 0 0.25rem"><strong>Spot locally</strong></p>` + spots.map(carRow).join("");
-  if (pickups.length) carListHtml += `<p class="muted small" style="margin:0.5rem 0 0.25rem"><strong>Pick up</strong></p>` + pickups.map(carRow).join("");
+  let carListHtml = stops.map((stop, i) => {
+    const setouts = stop.setouts || [];
+    const pickups = stop.pickups || [];
+    const spots   = stop.spots   || [];
+    if (!setouts.length && !pickups.length && !spots.length) return "";
+    let html = stops.length > 1 ? `<p class="muted small" style="margin:0.5rem 0 0.25rem;font-weight:600">Stop ${i + 1} — ${stop.location_name}</p>` : "";
+    if (setouts.length) html += `<p class="muted small" style="margin:0.25rem 0"><strong>Set out</strong></p>` + setouts.map(carRow).join("");
+    if (spots.length)   html += `<p class="muted small" style="margin:0.5rem 0 0.25rem"><strong>Spot locally</strong></p>` + spots.map(carRow).join("");
+    if (pickups.length) html += `<p class="muted small" style="margin:0.5rem 0 0.25rem"><strong>Pick up</strong></p>` + pickups.map(carRow).join("");
+    return html;
+  }).join("");
   if (!total) carListHtml = '<p class="muted small">No cars in this consist.</p>';
 
   const warningsHtml = (plan.warnings && plan.warnings.length) ? `
@@ -1177,7 +1309,12 @@ function wireConsistCard(planId) {
 
       try { await api("PATCH", `/api/dispatcher/plan/${planId}/status`, { status: "active" }); } catch {}
 
-      const toSessionCar = (c, group) => ({
+      // rowId is the session-car identity key, not car.id: a car picked up at one
+      // stop to ride onward and set out at a later stop produces two independent
+      // rows for the same car.id (two distinct physical actions, each with its
+      // own done/CP status) — car.id alone would collide between them.
+      const toSessionCar = (c, group, stopIndex) => ({
+        rowId: `${c.id}-s${stopIndex}`,
         id: c.id,
         marks: `${c.reporting_marks || "—"} ${c.car_number || ""}`.trim(),
         carType: c.car_type,
@@ -1190,6 +1327,7 @@ function wireConsistCard(planId) {
         isPriority: (group !== "departures") ? (c.active_waybill?.is_priority || false) : false,
         priority: (group !== "departures") ? Math.floor(Math.random() * 1000) : 0,
         group,
+        stopIndex,
         status: "pending",
         conflictDecision: null,
       });
@@ -1199,6 +1337,7 @@ function wireConsistCard(planId) {
         ? `${firstLoco.reporting_marks || ""}${firstLoco.car_number ? " " + firstLoco.car_number : ""}`.trim()
         : "";
 
+      const stops = plan.stops || [];
       appState.session = {
         planId:              plan.id,
         trainNumber:         plan.train_number || locoLabel || "",
@@ -1210,11 +1349,17 @@ function wireConsistCard(planId) {
         warnings: plan.warnings || [],
         power:    plan.power    || [],
         caboose:  plan.caboose  || null,
-        cars: [
-          ...(plan.setouts || []).map(c => toSessionCar(c, "arrivals")),
-          ...(plan.spots   || []).map(c => toSessionCar(c, "spots")),
-          ...(plan.pickups || []).map(c => toSessionCar(c, "departures")),
-        ],
+        stops: stops.map(s => ({
+          locationId: s.location_id,
+          locationName: s.location_name,
+          specialInstructions: s.special_instructions,
+          status: "pending",
+        })),
+        cars: stops.flatMap((stop, i) => [
+          ...(stop.setouts || []).map(c => toSessionCar(c, "arrivals", i)),
+          ...(stop.spots   || []).map(c => toSessionCar(c, "spots", i)),
+          ...(stop.pickups || []).map(c => toSessionCar(c, "departures", i)),
+        ]),
       };
       track("session_started", { source: "dispatcher", car_count: appState.session.cars.length });
       saveSession();
@@ -1327,10 +1472,10 @@ function showRebuildPreview(planId, preview) {
 
 $("#btn-build-consist").addEventListener("click", async () => {
   const originId = parseInt($("#disp-origin").value);
-  const areaId   = parseInt($("#disp-area").value);
-  const destId   = parseInt($("#disp-destination").value);
-  if (!originId || !areaId || !destId) { showToast("Select an origin, location, and destination first.", "warning"); return; }
-  const params = { origin_location_id: originId, location_id: areaId, destination_location_id: destId };
+  const locationIds = currentStopIds();
+  const destId = parseInt($("#disp-destination").value);
+  if (!originId || !locationIds.length || !destId) { showToast("Select an origin, at least one stop, and a destination first.", "warning"); return; }
+  const params = { origin_location_id: originId, location_ids: locationIds, destination_location_id: destId };
   const btn = $("#btn-build-consist");
   await withLoading(btn, "Previewing…", async () => {
     try {
