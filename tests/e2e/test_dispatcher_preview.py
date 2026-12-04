@@ -66,7 +66,7 @@ def _open_dispatcher_and_build(page: Page, staging: int, group: int):
     page.locator('.tab-link[data-tab="operations"]').click()
     expect(page.locator("#tab-operations")).to_be_visible()
     page.locator("#disp-origin").select_option(str(staging))
-    page.locator("#disp-area").select_option(str(group))
+    page.locator(".disp-stop-select").first.select_option(str(group))
     page.locator("#disp-destination").select_option(str(staging))
     page.locator("#btn-build-consist").click()
     expect(page.locator("#disp-preview .disp-preview-confirm")).to_be_visible()
