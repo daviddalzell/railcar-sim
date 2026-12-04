@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<!-- SPDX-FileCopyrightText: 2026 David Dalzell -->
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Start your free trial — Waypoint</title>
+  <!-- Google tag (gtag.js) -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-GVQFSP7HDG"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-GVQFSP7HDG');
+  </script>
+  <link rel="icon" type="image/png" href="/static/favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat+Alternates:wght@600&display=swap" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0e1117;
+      color: #c8cdd8;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    a { color: #d97706; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    header {
+      padding: 1.5rem 2rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #1e2330;
+    }
+
+    .header-left { display: flex; align-items: center; gap: 0.6rem; }
+    .logo-mark { width: 32px; height: 32px; border-radius: 6px; display: block; }
+    .logo-name { font-family: "Montserrat Alternates", system-ui, sans-serif; font-size: 1.05rem; font-weight: 600; color: #f0f2f5; letter-spacing: -0.01em; }
+
+    .header-nav { display: flex; gap: 1.5rem; font-size: 0.85rem; }
+    .header-nav a { color: #5a6475; }
+    .header-nav a:hover { color: #8b95a5; text-decoration: none; }
+
+    main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 4rem 1.5rem 5rem;
+      text-align: center;
+    }
+
+    .eyebrow {
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #d97706;
+      margin-bottom: 1rem;
+    }
+
+    h1 {
+      font-size: clamp(1.8rem, 5vw, 2.6rem);
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+      color: #f0f2f5;
+      max-width: 20ch;
+      text-wrap: balance;
+      margin-bottom: 1rem;
+    }
+
+    .subtitle {
+      font-size: 1rem;
+      color: #8b95a5;
+      max-width: 44ch;
+      line-height: 1.6;
+      margin-bottom: 2.5rem;
+    }
+
+    form {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      width: 100%;
+      max-width: 400px;
+      text-align: left;
+    }
+
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      font-size: 0.85rem;
+      color: #8b95a5;
+      font-weight: 500;
+    }
+
+    input[type="text"], input[type="email"] {
+      background: #161b26;
+      border: 1px solid #2d3447;
+      border-radius: 6px;
+      padding: 0.7rem 0.85rem;
+      color: #e8eaf0;
+      font-size: 0.95rem;
+      font-family: inherit;
+    }
+    input[type="text"]:focus, input[type="email"]:focus {
+      outline: none;
+      border-color: #d97706;
+    }
+
+    /* Honeypot — present in the DOM for bots, invisible and unreachable for people */
+    .hp-field {
+      position: absolute;
+      left: -9999px;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+    }
+
+    .cta {
+      display: inline-block;
+      background: #d97706;
+      color: #fff;
+      font-weight: 600;
+      font-size: 0.95rem;
+      padding: 0.8rem 1.5rem;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: opacity 0.15s;
+      margin-top: 0.4rem;
+    }
+    .cta:hover { opacity: 0.85; }
+    .cta:disabled { opacity: 0.6; cursor: default; }
+
+    .form-msg {
+      font-size: 0.85rem;
+      min-height: 1.2em;
+      text-align: left;
+    }
+    .form-msg.error { color: #f87171; }
+
+    .already {
+      margin-top: 1.5rem;
+      font-size: 0.85rem;
+      color: #5a6475;
+    }
+
+    .success-box {
+      max-width: 440px;
+      text-align: left;
+      background: #161b26;
+      border: 1px solid #2d3447;
+      border-radius: 10px;
+      padding: 1.75rem;
+    }
+    .success-box h2 { font-size: 1.1rem; color: #f0f2f5; margin-bottom: 0.6rem; }
+    .success-box p { font-size: 0.9rem; color: #8b95a5; line-height: 1.6; margin-bottom: 0.6rem; }
+    .success-box a.layout-link {
+      display: inline-block;
+      margin-top: 0.4rem;
+      font-weight: 600;
+    }
+
+    footer {
+      text-align: center;
+      padding: 1.5rem 2rem;
+      font-size: 0.78rem;
+      color: #2d3447;
+      border-top: 1px solid #1e2330;
+    }
+
+    footer a { color: #3d4556; }
+    footer a:hover { color: #5a6475; text-decoration: none; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="header-left">
+      <img src="/static/favicon.png" alt="Waypoint" class="logo-mark" />
+      <span class="logo-name">WAYPOINT</span>
+    </div>
+    <nav class="header-nav">
+      <a href="/">Home</a>
+      <a href="/updates">Updates &amp; Roadmap</a>
+      <a href="https://www.patreon.com/cw/waypoint_ops/chats" target="_blank" rel="noopener">Community</a>
+    </nav>
+  </header>
+
+  <main>
+    <div id="trial-form-view">
+      <p class="eyebrow">60-Day Free Trial</p>
+      <h1>Your layout, running in minutes.</h1>
+      <p class="subtitle">
+        Tell us your railway's name and where to email you. We'll create your private
+        Waypoint layout right away — no card required, free for 60 days.
+      </p>
+
+      <form id="trial-form" novalidate>
+        <label>
+          Railway name
+          <input type="text" id="railway-name" name="railway_name" maxlength="80" required autocomplete="organization" placeholder="e.g. Blue Ridge &amp; Western" />
+        </label>
+        <label>
+          Email
+          <input type="email" id="trial-email" name="email" required autocomplete="email" placeholder="you@example.com" />
+        </label>
+        <div class="hp-field" aria-hidden="true">
+          <label>Company<input type="text" id="trial-website" name="website" tabindex="-1" autocomplete="off" /></label>
+        </div>
+        <button type="submit" class="cta" id="trial-submit">Create my layout</button>
+        <p class="form-msg" id="trial-msg"></p>
+      </form>
+
+      <p class="already">Already have a layout? <a href="/">Sign in</a></p>
+    </div>
+
+    <div id="trial-success-view" style="display:none">
+      <div class="success-box">
+        <h2>Your layout is on its way 🚂</h2>
+        <p id="trial-success-text">Check your email for a link to set your password and get started.</p>
+        <a id="trial-layout-link" class="layout-link" href="#"></a>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    &copy; 2026 Waypoint &mdash;
+    <a href="/">Home</a> &middot;
+    <a href="/updates">Updates &amp; Roadmap</a> &middot;
+    <a href="https://www.patreon.com/cw/waypoint_ops/chats">Community</a> &middot;
+    <a href="mailto:support@waypoint-ops.com">Support</a>
+  </footer>
+
+<script>
+(function () {
+  var form = document.getElementById("trial-form");
+  var btn = document.getElementById("trial-submit");
+  var msg = document.getElementById("trial-msg");
+
+  form.addEventListener("submit", async function (e) {
+    e.preventDefault();
+    msg.textContent = "";
+    msg.classList.remove("error");
+
+    var railwayName = document.getElementById("railway-name").value.trim();
+    var email = document.getElementById("trial-email").value.trim();
+    var website = document.getElementById("trial-website").value;
+
+    if (!railwayName) {
+      msg.textContent = "Please enter your railway's name.";
+      msg.classList.add("error");
+      return;
+    }
+    if (!email) {
+      msg.textContent = "Please enter your email address.";
+      msg.classList.add("error");
+      return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = "Creating your layout…";
+
+    try {
+      var r = await fetch("/api/trial-signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ railway_name: railwayName, email: email, website: website }),
+      });
+      var data = await r.json().catch(function () { return {}; });
+
+      if (r.ok) {
+        if (typeof gtag === "function") gtag("event", "trial_signup", { railway_name: railwayName });
+        document.getElementById("trial-form-view").style.display = "none";
+        var successView = document.getElementById("trial-success-view");
+        var link = document.getElementById("trial-layout-link");
+        if (data.tenant_url) {
+          link.href = data.tenant_url;
+          link.textContent = data.tenant_url;
+          if (data.already_requested) {
+            document.getElementById("trial-success-text").textContent =
+              "Looks like you've already started a trial with this email — here's your layout:";
+          }
+        } else {
+          link.style.display = "none";
+        }
+        successView.style.display = "block";
+      } else {
+        msg.textContent = data.detail || "Something went wrong. Please try again.";
+        msg.classList.add("error");
+        btn.disabled = false;
+        btn.textContent = "Create my layout";
+      }
+    } catch (err) {
+      msg.textContent = "Network error. Please try again.";
+      msg.classList.add("error");
+      btn.disabled = false;
+      btn.textContent = "Create my layout";
+    }
+  });
+})();
+</script>
+</body>
+</html>

@@ -85,6 +85,20 @@ class DemoLead(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
 
 
+class TrialSignup(Base):
+    """One row per self-serve 60-day trial tenant provisioned from the landing
+    page. Keyed by email (unique) so the same person can't self-serve more
+    than one free tenant."""
+    __tablename__ = "trial_signups"
+    __table_args__ = {} if _is_sqlite else {"schema": "public"}
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    email: Mapped[str] = mapped_column(String, nullable=False, unique=True)
+    railway_name: Mapped[str] = mapped_column(String, nullable=False)
+    tenant_slug: Mapped[str] = mapped_column(String, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
+
+
 class Location(Base):
     """Top-level grouping of tracks (e.g. a town, yard complex, or staging area).
     Formerly named SwitchingArea."""
