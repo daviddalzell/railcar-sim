@@ -86,16 +86,20 @@ class DemoLead(Base):
 
 
 class TrialSignup(Base):
-    """One row per self-serve 60-day trial tenant provisioned from the landing
-    page. Keyed by email (unique) so the same person can't self-serve more
-    than one free tenant."""
+    """One row per self-serve 60-day trial request from the landing page.
+    Keyed by email (unique) so the same person can't request more than one
+    free tenant. The tenant itself isn't provisioned until the confirmation
+    link is clicked (confirmed_at set, tenant_slug filled in) — this keeps a
+    typed-in, unverified email from immediately creating a real schema."""
     __tablename__ = "trial_signups"
     __table_args__ = {} if _is_sqlite else {"schema": "public"}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     email: Mapped[str] = mapped_column(String, nullable=False, unique=True)
     railway_name: Mapped[str] = mapped_column(String, nullable=False)
-    tenant_slug: Mapped[str] = mapped_column(String, nullable=False)
+    confirm_token: Mapped[str] = mapped_column(String, nullable=False, unique=True)
+    tenant_slug: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    confirmed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
 
 

@@ -203,8 +203,8 @@
       <p class="eyebrow">60-Day Free Trial</p>
       <h1>Your layout, running in minutes.</h1>
       <p class="subtitle">
-        Tell us your railway's name and where to email you. We'll create your private
-        Waypoint layout right away — no card required, free for 60 days.
+        Tell us your railway's name and where to email you. We'll send a link to confirm
+        your email and create your private Waypoint layout — no card required, free for 60 days.
       </p>
 
       <form id="trial-form" novalidate>
@@ -219,7 +219,7 @@
         <div class="hp-field" aria-hidden="true">
           <label>Company<input type="text" id="trial-website" name="website" tabindex="-1" autocomplete="off" /></label>
         </div>
-        <button type="submit" class="cta" id="trial-submit">Create my layout</button>
+        <button type="submit" class="cta" id="trial-submit">Send me a confirmation link</button>
         <p class="form-msg" id="trial-msg"></p>
       </form>
 
@@ -228,8 +228,8 @@
 
     <div id="trial-success-view" style="display:none">
       <div class="success-box">
-        <h2>Your layout is on its way 🚂</h2>
-        <p id="trial-success-text">Check your email for a link to set your password and get started.</p>
+        <h2>Check your email 📬</h2>
+        <p id="trial-success-text">We sent a confirmation link — click it to create your layout and start your 60-day trial.</p>
         <a id="trial-layout-link" class="layout-link" href="#"></a>
       </div>
     </div>
@@ -270,7 +270,7 @@
     }
 
     btn.disabled = true;
-    btn.textContent = "Creating your layout…";
+    btn.textContent = "Sending…";
 
     try {
       var r = await fetch("/api/trial-signup", {
@@ -300,13 +300,13 @@
         msg.textContent = data.detail || "Something went wrong. Please try again.";
         msg.classList.add("error");
         btn.disabled = false;
-        btn.textContent = "Create my layout";
+        btn.textContent = "Send me a confirmation link";
       }
     } catch (err) {
       msg.textContent = "Network error. Please try again.";
       msg.classList.add("error");
       btn.disabled = false;
-      btn.textContent = "Create my layout";
+      btn.textContent = "Send me a confirmation link";
     }
   });
 })();

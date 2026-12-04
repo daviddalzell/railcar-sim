@@ -11,7 +11,7 @@ from starlette.responses import Response
 from database import SessionLocal, _is_sqlite
 
 # Paths that bypass tenant resolution entirely
-_BYPASS_PATHS = {"/health", "/static", "/favicon.ico", "/signup", "/auth/confirm", "/redeem", "/admin", "/updates", "/trial", "/api/trial-signup"}
+_BYPASS_PATHS = {"/health", "/static", "/favicon.ico", "/signup", "/auth/confirm", "/redeem", "/admin", "/updates", "/trial", "/api/trial-signup", "/api/trial-confirm"}
 _BYPASS_SLUGS = {"www", "api", "waypoint-ops"}
 
 

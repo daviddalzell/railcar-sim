@@ -192,6 +192,11 @@ def trial(request: Request):
     return templates.TemplateResponse("trial.html", {"request": request})
 
 
+@app.get("/trial/confirm")
+def trial_confirm(request: Request):
+    return templates.TemplateResponse("trial_confirm.html", {"request": request})
+
+
 @app.get("/updates")
 def changelog(request: Request):
     return templates.TemplateResponse("changelog.html", {"request": request})

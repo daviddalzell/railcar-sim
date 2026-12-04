@@ -1,13 +1,19 @@
 # SPDX-FileCopyrightText: 2026 David Dalzell
 # SPDX-License-Identifier: MIT
 
-"""Self-serve 60-day trial signup from the public landing page — provisions
-a real tenant immediately, no admin approval step (see access_keys/redeem
-for the admin-issued alternative)."""
+"""Self-serve 60-day trial signup from the public landing page.
+
+Two-step flow: submitting the form only records a pending request and
+emails a confirmation link — the tenant (a real Postgres schema) isn't
+provisioned until that link is clicked. This keeps a typed-in, unverified
+email address from immediately creating a real schema (see /redeem for
+the admin-issued-code alternative, which has no such gap since David
+issues the code himself)."""
 
 import logging
 import os
 import re
+import secrets
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -22,9 +28,10 @@ router = APIRouter(prefix="/api", tags=["trial_signup"])
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 TRIAL_DAYS = 60
-# Global cap on self-serve provisions per rolling 24h — the one gate standing
+PENDING_EXPIRY_DAYS = 7  # an unconfirmed signup's link goes stale after this long
+# Global cap on signup *requests* per rolling 24h — the one gate standing
 # between this public, unauthenticated endpoint and someone scripting it to
-# spin up unlimited free Postgres schemas. No per-IP limiting (nothing here
+# flood pending rows / confirmation emails. No per-IP limiting (nothing here
 # tracks IPs yet); this is a blunt circuit breaker, not abuse detection.
 MAX_SIGNUPS_PER_DAY = 20
 
@@ -41,12 +48,59 @@ def _tenant_url(slug: str) -> str:
     return f"https://{slug}.{base}"
 
 
+def _confirm_url(token: str) -> str:
+    app_url = os.environ.get("APP_URL", "https://waypoint-ops.com")
+    return f"{app_url}/trial/confirm?token={token}"
+
+
+def _send_confirm_email(email: str, railway_name: str, token: str) -> None:
+    import smtplib
+    from email import policy
+    from email.message import EmailMessage
+
+    smtp_user = os.environ.get("SMTP_USER")
+    smtp_pass = os.environ.get("SMTP_PASS", "")
+    smtp_host = os.environ.get("SMTP_HOST", "smtp.gmail.com")
+    smtp_port = int(os.environ.get("SMTP_PORT", "587"))
+    smtp_from = os.environ.get("SMTP_FROM", smtp_user)
+
+    if not smtp_user:
+        logger.warning("SMTP_USER not set — skipping trial confirmation email to %s", email)
+        return
+
+    smtp_pass = "".join(c for c in smtp_pass if 32 < ord(c) < 127)
+    confirm_url = _confirm_url(token)
+    subject = f"Confirm your Waypoint trial — {railway_name}"
+    body = (
+        f"<p>Almost there! Click below to create your <strong>{railway_name}</strong> "
+        f"layout and start your 60-day free trial.</p>"
+        f'<p><a href="{confirm_url}">Confirm and create my layout</a></p>'
+        f"<p style='color:#999;font-size:12px'>Or copy this link: {confirm_url}</p>"
+        f"<p style='color:#999;font-size:12px'>This link expires in {PENDING_EXPIRY_DAYS} days. "
+        f"If you didn't request this, you can ignore this email.</p>"
+    )
+
+    try:
+        msg = EmailMessage(policy=policy.SMTP)
+        msg["Subject"] = subject
+        msg["From"] = smtp_from
+        msg["To"] = email
+        msg.set_content(body, subtype="html", charset="utf-8")
+        with smtplib.SMTP(smtp_host, smtp_port, timeout=15) as srv:
+            srv.starttls()
+            srv.login(smtp_user, smtp_pass)
+            srv.send_message(msg)
+        logger.info("Trial confirmation email sent to %s", email)
+    except Exception as e:
+        logger.warning("Failed to send trial confirmation email to %s: %s", email, e)
+
+
 @router.post("/trial-signup", status_code=201)
 def create_trial_signup(data: TrialSignupCreate, db: Session = Depends(get_db)):
     if data.website.strip():
         # Honeypot tripped — report success without doing anything, same as a
         # real signup from the bot's point of view, so it doesn't adapt.
-        return {"ok": True, "tenant_url": None}
+        return {"ok": True, "pending": True}
 
     email = data.email.strip().lower()
     railway_name = data.railway_name.strip()
@@ -56,8 +110,20 @@ def create_trial_signup(data: TrialSignupCreate, db: Session = Depends(get_db)):
         raise HTTPException(422, "Please enter your railway's name (up to 80 characters).")
 
     existing = db.query(TrialSignup).filter_by(email=email).first()
-    if existing:
+    if existing and existing.confirmed_at:
         return {"ok": True, "tenant_url": _tenant_url(existing.tenant_slug), "already_requested": True}
+
+    if existing:
+        # Unconfirmed — resend using the same token rather than erroring out,
+        # unless it's gone stale, in which case refresh it in place.
+        stale_cutoff = datetime.utcnow() - timedelta(days=PENDING_EXPIRY_DAYS)
+        if existing.created_at < stale_cutoff:
+            existing.railway_name = railway_name
+            existing.confirm_token = secrets.token_urlsafe(24)
+            existing.created_at = datetime.utcnow()
+            db.commit()
+        _send_confirm_email(email, railway_name, existing.confirm_token)
+        return {"ok": True, "pending": True}
 
     cutoff = datetime.now(timezone.utc) - timedelta(days=1)
     recent_count = db.query(TrialSignup).filter(TrialSignup.created_at >= cutoff).count()
@@ -68,27 +134,52 @@ def create_trial_signup(data: TrialSignupCreate, db: Session = Depends(get_db)):
             "few hours, or email support@waypoint-ops.com and we'll set one up for you.",
         )
 
+    token = secrets.token_urlsafe(24)
+    db.add(TrialSignup(email=email, railway_name=railway_name, confirm_token=token))
+    db.commit()
+
+    _send_confirm_email(email, railway_name, token)
+    logger.info("Trial signup pending confirmation: %s (%s)", railway_name, email)
+    return {"ok": True, "pending": True}
+
+
+@router.get("/trial-confirm/{token}")
+def confirm_trial_signup(token: str, db: Session = Depends(get_db)):
+    signup = db.query(TrialSignup).filter_by(confirm_token=token).first()
+    if not signup:
+        raise HTTPException(404, "This confirmation link is invalid. Please request a new trial.")
+
+    if signup.confirmed_at:
+        # Already confirmed — re-clicking the email link is harmless, just
+        # hand back the same tenant rather than trying to provision again.
+        return {"ok": True, "tenant_url": _tenant_url(signup.tenant_slug)}
+
+    stale_cutoff = datetime.utcnow() - timedelta(days=PENDING_EXPIRY_DAYS)
+    if signup.created_at < stale_cutoff:
+        raise HTTPException(410, "This confirmation link has expired. Please request a new trial.")
+
     from admin.provisioning import provision_tenant, send_welcome_email, slugify, unique_slug
 
-    slug = unique_slug(slugify(railway_name), db)
+    slug = unique_slug(slugify(signup.railway_name), db)
     expires_at = datetime.now(timezone.utc) + timedelta(days=TRIAL_DAYS)
 
     try:
-        provision_tenant(slug=slug, name=railway_name, admin_email=email, expires_at=expires_at)
+        provision_tenant(slug=slug, name=signup.railway_name, admin_email=signup.email, expires_at=expires_at)
     except ValueError as e:
         raise HTTPException(409, str(e))
     except Exception as e:
-        logger.error("Trial signup provisioning failed for %s: %s", email, e)
+        logger.error("Trial confirmation provisioning failed for %s: %s", signup.email, e)
         raise HTTPException(
             500,
             "Something went wrong setting up your layout. Please email "
             "support@waypoint-ops.com and we'll get you sorted.",
         )
 
-    send_welcome_email(email, slug, railway_name, expires_at)
+    send_welcome_email(signup.email, slug, signup.railway_name, expires_at)
 
-    db.add(TrialSignup(email=email, railway_name=railway_name, tenant_slug=slug))
+    signup.tenant_slug = slug
+    signup.confirmed_at = datetime.utcnow()
     db.commit()
 
-    logger.info("Trial signup provisioned: %s → %s (%s)", railway_name, slug, email)
+    logger.info("Trial signup confirmed and provisioned: %s → %s (%s)", signup.railway_name, slug, signup.email)
     return {"ok": True, "tenant_url": _tenant_url(slug)}

@@ -1,7 +1,7 @@
 """add trial_signups table
 
 Revision ID: a7c9e1d5f420
-Revises: 1a265c1c3fd9
+Revises: a33a51517aea
 Create Date: 2026-12-04
 """
 
@@ -20,7 +20,9 @@ def upgrade() -> None:
             id SERIAL PRIMARY KEY,
             email VARCHAR NOT NULL UNIQUE,
             railway_name VARCHAR NOT NULL,
-            tenant_slug VARCHAR NOT NULL,
+            confirm_token VARCHAR NOT NULL UNIQUE,
+            tenant_slug VARCHAR,
+            confirmed_at TIMESTAMP WITHOUT TIME ZONE,
             created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now()
         )
     """))
