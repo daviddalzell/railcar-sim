@@ -4,6 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Waypoint — Model Railroad Operations</title>
+  <meta name="description" content="Waypoint is a cloud-based operations platform for model railroads — car roster, waybill-driven routing, and live switching sessions for small layouts. 60 days free, no card required." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://waypoint-ops.com" />
+  <meta property="og:title" content="Waypoint — Model Railroad Operations" />
+  <meta property="og:description" content="Cloud-based car routing and live switching sessions for model railroads. 60 days free, no card required." />
+  <meta property="og:image" content="https://waypoint-ops.com/static/images/landing/operations.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
   <!-- Google tag (gtag.js) -->
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-GVQFSP7HDG"></script>
   <script>
@@ -127,6 +134,14 @@
       color: #c8cdd8;
       border: 1px solid #2d3447;
     }
+
+    .price-hint {
+      font-size: 0.95rem;
+      color: #c3cad6;
+      margin-bottom: 1.5rem;
+    }
+    .price-hint strong { color: #f0f2f5; }
+    .price-hint .sep { color: #3d4556; margin: 0 0.5em; }
 
     .tenant-hint {
       display: inline-flex;
@@ -310,6 +325,10 @@
       time running trains.
     </p>
 
+    <p class="price-hint">
+      <strong>60 days free</strong> — no card required<span class="sep">&middot;</span>then <strong>$2/mo</strong> for early adopters, via Patreon
+    </p>
+
     <div class="actions">
       <a href="https://demo.waypoint-ops.com" class="btn btn-primary">Try the demo</a>
       <a href="https://www.patreon.com/WaypointOps" class="btn btn-secondary">Get access on Patreon</a>
@@ -320,6 +339,63 @@
       <code>yourlayout.waypoint-ops.com</code>
     </div>
   </main>
+
+  <section style="padding: 0 2rem 3rem;">
+    <figure class="gallery">
+      <img id="gal-main" alt="" style="width:100%;height:auto;display:block;border-radius:10px;border:1px solid #2d3447;box-shadow:0 12px 40px rgba(0,0,0,0.45);">
+      <figcaption id="gal-cap" style="margin-top:0.75rem;text-align:center;font-size:0.8rem;color:#8b95a5;min-height:1.2em;"></figcaption>
+      <div id="gal-thumbs" class="gal-thumbs" role="tablist" aria-label="Product screenshots"></div>
+    </figure>
+  </section>
+  <script>
+  (function(){
+    var shots=[
+  {
+    "src": "/static/images/landing/car-roster.jpg",
+    "label": "Car Roster",
+    "alt": "Car roster",
+    "cap": "The car roster — every car, its current track, and its next waybill move at a glance."
+  },
+  {
+    "src": "/static/images/landing/operations.jpg",
+    "label": "Operations",
+    "alt": "Operations session",
+    "cap": "Operations — a ready train with its power, set-outs and local spots, built from your waybills."
+  },
+  {
+    "src": "/static/images/landing/waybills.jpg",
+    "label": "Waybills",
+    "alt": "Car waybill cards",
+    "cap": "Waybills — each car carries a rotating set of waybill cards that drive where it goes next."
+  },
+  {
+    "src": "/static/images/landing/layout-setup.jpg",
+    "label": "Layout Setup",
+    "alt": "Layout setup",
+    "cap": "Layout setup — locations, tracks and industries, with car capacity tracked for each."
+  },
+  {
+    "src": "/static/images/landing/industries.jpg",
+    "label": "Industries",
+    "alt": "Industry editor",
+    "cap": "Industries — define what each one receives and ships, and which spots it has."
+  }
+];
+    var main=document.getElementById("gal-main"),cap=document.getElementById("gal-cap"),box=document.getElementById("gal-thumbs"),btns=[];
+    function show(i){
+      main.src=shots[i].src;main.alt=shots[i].alt;cap.textContent=shots[i].cap;
+      btns.forEach(function(b,j){b.classList.toggle("active",j===i);b.setAttribute("aria-selected",j===i?"true":"false");});
+    }
+    shots.forEach(function(s,i){
+      var b=document.createElement("button");b.type="button";b.className="gal-thumb";b.setAttribute("role","tab");
+      var im=document.createElement("img");im.src=s.src;im.alt="";
+      var l=document.createElement("span");l.textContent=s.label;
+      b.appendChild(im);b.appendChild(l);b.addEventListener("click",function(){show(i);});
+      box.appendChild(b);btns.push(b);
+    });
+    show(0);
+  })();
+  </script>
 
   <section style="padding: 0 2rem 3rem;">
     <div class="narrative">
@@ -431,63 +507,6 @@
         panel.classList.toggle("open", !expanded);
       });
     });
-  })();
-  </script>
-
-  <section style="padding: 0 2rem 3rem;">
-    <figure class="gallery">
-      <img id="gal-main" alt="" style="width:100%;height:auto;display:block;border-radius:10px;border:1px solid #2d3447;box-shadow:0 12px 40px rgba(0,0,0,0.45);">
-      <figcaption id="gal-cap" style="margin-top:0.75rem;text-align:center;font-size:0.8rem;color:#8b95a5;min-height:1.2em;"></figcaption>
-      <div id="gal-thumbs" class="gal-thumbs" role="tablist" aria-label="Product screenshots"></div>
-    </figure>
-  </section>
-  <script>
-  (function(){
-    var shots=[
-  {
-    "src": "/static/images/landing/car-roster.jpg",
-    "label": "Car Roster",
-    "alt": "Car roster",
-    "cap": "The car roster — every car, its current track, and its next waybill move at a glance."
-  },
-  {
-    "src": "/static/images/landing/operations.jpg",
-    "label": "Operations",
-    "alt": "Operations session",
-    "cap": "Operations — a ready train with its power, set-outs and local spots, built from your waybills."
-  },
-  {
-    "src": "/static/images/landing/waybills.jpg",
-    "label": "Waybills",
-    "alt": "Car waybill cards",
-    "cap": "Waybills — each car carries a rotating set of waybill cards that drive where it goes next."
-  },
-  {
-    "src": "/static/images/landing/layout-setup.jpg",
-    "label": "Layout Setup",
-    "alt": "Layout setup",
-    "cap": "Layout setup — locations, tracks and industries, with car capacity tracked for each."
-  },
-  {
-    "src": "/static/images/landing/industries.jpg",
-    "label": "Industries",
-    "alt": "Industry editor",
-    "cap": "Industries — define what each one receives and ships, and which spots it has."
-  }
-];
-    var main=document.getElementById("gal-main"),cap=document.getElementById("gal-cap"),box=document.getElementById("gal-thumbs"),btns=[];
-    function show(i){
-      main.src=shots[i].src;main.alt=shots[i].alt;cap.textContent=shots[i].cap;
-      btns.forEach(function(b,j){b.classList.toggle("active",j===i);b.setAttribute("aria-selected",j===i?"true":"false");});
-    }
-    shots.forEach(function(s,i){
-      var b=document.createElement("button");b.type="button";b.className="gal-thumb";b.setAttribute("role","tab");
-      var im=document.createElement("img");im.src=s.src;im.alt="";
-      var l=document.createElement("span");l.textContent=s.label;
-      b.appendChild(im);b.appendChild(l);b.addEventListener("click",function(){show(i);});
-      box.appendChild(b);btns.push(b);
-    });
-    show(0);
   })();
   </script>
 
