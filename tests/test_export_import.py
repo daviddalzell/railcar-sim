@@ -119,6 +119,38 @@ def test_import_pre_multi_stop_area_less_dispatch_plan_gets_zero_stops(client):
     assert plans[0]["stops"] == []
 
 
+def test_import_pre_multi_stop_dispatch_plan_with_dangling_location_gets_zero_stops(client):
+    """A legacy plan's location_id can reference a Location that isn't in
+    this same backup (deleted after the plan was built, or a hand-edited
+    file). Without checking that reference, inserting the synthesized
+    DispatchPlanStop would hit a dangling FK on Postgres and abort the
+    *entire* import — must import with zero stops for that plan instead,
+    leaving every other table's data intact."""
+    old_format = _zip_payload({
+        "locations": [],  # no location with id 1 anywhere in this backup
+        "tracks": [{"id": 10, "name": "Staging", "location_type": "staging", "location_id": None}],
+        "cars": [{"id": 1, "car_type": "boxcar", "reporting_marks": "BNSF", "car_number": "1",
+                  "current_location_id": 10}],
+        "dispatch_plan": [{
+            "id": 1, "plan_type": "switching", "status": "draft",
+            "origin_location_id": 10, "destination_location_id": None,
+            "location_id": 1,  # dangling — no such location in this backup
+            "setout_ids_json": "[]", "pickup_ids_json": "[]",
+            "spots_ids_json": "[]", "available_spots": 0,
+            "power_ids_json": "[]", "warnings_json": "[]", "built_at": 0.0,
+        }],
+    })
+    r = client.post("/api/import", files={"file": ("backup.zip", old_format, "application/zip")})
+    assert r.status_code == 200  # the whole import must still succeed
+
+    plans = client.get("/api/dispatcher/plans").json()
+    assert len(plans) == 1
+    assert plans[0]["stops"] == []
+    # The rest of the backup's data (the car) still came in — the dangling
+    # reference only dropped that one plan's stop, not the whole import.
+    assert len(client.get("/api/cars").json()) == 1
+
+
 def test_import_new_format_dispatch_plan_stop_round_trips(client):
     """A post-#80 backup carries an explicit "dispatch_plan_stop" table —
     confirm it imports directly, including a multi-stop (2-row) plan,
