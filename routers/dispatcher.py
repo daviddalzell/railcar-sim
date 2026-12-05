@@ -26,6 +26,7 @@ def _get_active_waybill(car: Car):
 
 
 def _clear_dispatch_plan(db: Session):
+    db.query(DispatchPlanStop).delete(synchronize_session=False)
     db.query(DispatchPlan).delete(synchronize_session=False)
     db.commit()
 
@@ -82,7 +83,11 @@ def _run_multi_stop_build(origin_id: int, location_ids: list, destination_id: in
 
     # Seed `carried` from the origin track — cars whose destination is
     # anywhere on this route board the train. max_train_length is the one
-    # hard cap on how many NEW cars can board in total; each stop's own area
+    # hard cap on how many NEW cars can board in total, applied once the
+    # first stop's own pickups/spots are known (see `boarding_pending`
+    # below) — mirrors the pre-#80 single-area formula, which bounded new
+    # inbound cars against how much of the train the area's own existing
+    # outbound/local-spot traffic already used. Each stop's own area
     # capacity (available_spots, below) is a separate, per-stop concern
     # handled uniformly for every stop including this first one.
     origin_cars = db.query(Car).filter(Car.current_location_id == origin_id).all()
@@ -91,20 +96,10 @@ def _run_multi_stop_build(origin_id: int, location_ids: list, destination_id: in
         if eligible(car)
         and (wb := _get_active_waybill(car)) and wb.destination_id in all_stop_track_ids
     ]
-    boarding_cap = len(origin_eligible)
-    if settings.max_train_length is not None:
-        boarding_cap = min(boarding_cap, max(0, settings.max_train_length))
-    boarded = origin_eligible[:boarding_cap]
-    carried: set = {c.id for c in boarded}
+    carried: set = set()
+    boarding_pending = True
 
     warnings: list = []
-    left_behind_length_only = len(origin_eligible) - len(boarded)
-    if left_behind_length_only > 0:
-        warnings.append(
-            f"{left_behind_length_only} car{'s' if left_behind_length_only != 1 else ''} at origin cannot "
-            f"be delivered — train is at its {settings.max_train_length}-car length limit."
-        )
-
     passed_track_ids: set = set()
     stops: list = []
 
@@ -144,6 +139,22 @@ def _run_multi_stop_build(origin_id: int, location_ids: list, destination_id: in
             and (wb.destination_id in dispatch_ids or wb.destination_id in later_track_ids)
             and car.dwell_turns_elapsed >= car.dwell_turns_required
         ]
+        pickup_ids = {c.id for c in pickups}
+
+        if boarding_pending:
+            boarding_pending = False
+            boarding_cap = len(origin_eligible)
+            if settings.max_train_length is not None:
+                boarding_cap = min(boarding_cap, max(0, settings.max_train_length - len(pickups) - len(spots)))
+            boarded = origin_eligible[:boarding_cap]
+            carried |= {c.id for c in boarded}
+            left_behind_length_only = len(origin_eligible) - len(boarded)
+            if left_behind_length_only > 0:
+                warnings.append(
+                    f"{left_behind_length_only} car{'s' if left_behind_length_only != 1 else ''} at origin cannot "
+                    f"be delivered — train is at its {settings.max_train_length}-car length limit."
+                )
+
         carried |= {
             c.id for c in pickups
             if (wb := _get_active_waybill(c)) and wb.destination_id in later_track_ids
@@ -169,10 +180,11 @@ def _run_multi_stop_build(origin_id: int, location_ids: list, destination_id: in
         # Set out: carried cars whose destination is THIS stop's area. Carried
         # cars are NOT physically at this area in the DB (nothing moves until
         # session-end) — fetch by id, independent of area_cars.
-        carried_car_objs = db.query(Car).filter(Car.id.in_(carried)).all() if carried else []
+        carried_car_objs = db.query(Car).filter(Car.id.in_(carried)).order_by(Car.id).all() if carried else []
         setouts_all = [
             c for c in carried_car_objs
-            if (wb := _get_active_waybill(c)) and wb.destination_id in this_track_ids
+            if c.id not in spot_ids
+            and (wb := _get_active_waybill(c)) and wb.destination_id in this_track_ids
         ]
         setouts = setouts_all[:available_spots]
         bumped = setouts_all[len(setouts):]
@@ -189,9 +201,14 @@ def _run_multi_stop_build(origin_id: int, location_ids: list, destination_id: in
 
         # A car whose destination is an area already passed isn't reachable
         # by this forward-only pass — warn instead of dropping it silently.
+        # Excludes cars already claimed as this stop's own pickups/spots: a
+        # dispatch-point-type track (yard/staging) used as a route stop is
+        # both in `passed_track_ids` once visited and in `dispatch_ids`
+        # globally, so a car legitimately picked up here to go there would
+        # otherwise double-flag as "not reachable" and "being dispatched".
         backward_cars = [
             car for car in area_cars
-            if eligible(car)
+            if eligible(car) and car.id not in pickup_ids and car.id not in spot_ids
             and (wb := _get_active_waybill(car)) and wb.destination_id in passed_track_ids
         ]
         if backward_cars:
@@ -205,11 +222,16 @@ def _run_multi_stop_build(origin_id: int, location_ids: list, destination_id: in
         # destination) — see git history ce41f32/f0a150c for why that's broad
         # by design. Surface a warning instead of narrowing the match. Checked
         # at every stop, not just the last — a mismatch at any point still
-        # rides the same train to the same single destination.
+        # rides the same train to the same single destination. Excludes
+        # later_track_ids: a later stop's own track can itself be a
+        # dispatch-point type (yard/staging) — a car correctly riding there
+        # isn't a mismatch just because that stop's track is also globally
+        # a dispatch point.
         mismatched = [
             car for car in pickups
             if (wb := _get_active_waybill(car))
             and wb.destination_id in dispatch_ids and wb.destination_id != destination_id
+            and wb.destination_id not in later_track_ids
         ]
         if mismatched:
             warnings.append(
@@ -326,6 +348,13 @@ def _resolve_location_ids(data: DispatchBuildRequest) -> list:
     location_id or the new location_ids list. Existing callers sending
     location_id alone keep working unchanged."""
     if data.location_ids:
+        if len(set(data.location_ids)) != len(data.location_ids):
+            # _run_multi_stop_build's passed_track_ids/backward_cars logic
+            # assumes a stop's own tracks are never also an earlier stop's
+            # tracks — a revisited location breaks that and produces
+            # spurious "destination earlier on this route" warnings for
+            # cars that stop is correctly handling on the second visit.
+            raise HTTPException(400, "A route cannot visit the same location twice")
         return data.location_ids
     if data.location_id:
         return [data.location_id]

@@ -1,11 +1,14 @@
 # SPDX-FileCopyrightText: 2026 David Dalzell
 # SPDX-License-Identifier: MIT
 
+import logging
 import os
 from pathlib import Path
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 from starlette.requests import Request
+
+logger = logging.getLogger("waypoint")
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "sqlite:///./railcar.db")
 
@@ -215,6 +218,11 @@ def init_db():
                 conn.commit()
             except Exception:
                 conn.rollback()
+                logger.warning(
+                    "SQLite dispatch_plan -> dispatch_plan_stop migration failed and was "
+                    "rolled back — existing plans still have their legacy columns and will "
+                    "retry on next startup.", exc_info=True,
+                )
         try:
             conn.execute(text("ALTER TABLE dispatch_plan_stop ADD COLUMN special_instructions TEXT"))
             conn.commit()

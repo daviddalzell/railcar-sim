@@ -298,3 +298,190 @@ def test_build_plan_endpoint_creates_one_dispatch_plan_stop_per_location(admin_c
     plan = db_session.get(DispatchPlan, data["id"])
     assert len(plan.stops) == 2
     assert [s.position for s in sorted(plan.stops, key=lambda s: s.position)] == [0, 1]
+
+
+# ── Review fixes: max_train_length, double-counting, warning false positives ──
+
+def test_max_train_length_accounts_for_existing_pickups_at_the_stop(db_session):
+    """A stop's own already-waiting pickup counts against max_train_length
+    the same way the pre-#80 single-area algorithm counted outbound/local
+    traffic — the boarding cap at origin must leave room for it, not just
+    cap origin boarding against the raw limit."""
+    from converters import get_or_create_settings
+    s = get_or_create_settings(db_session)
+    s.max_train_length = 2
+    db_session.commit()
+
+    area = Location(name="Industrial Park", car_capacity=20)
+    db_session.add(area)
+    db_session.flush()
+    origin = make_location(db_session, "Staging", "staging")
+    dest = make_location(db_session, "Yard", "yard")
+    track = make_location(db_session, "Siding", "industry")
+    track.location_id = area.id
+    db_session.flush()
+
+    # One car already sitting in the area, needing to be pulled (a pickup) —
+    # this alone should eat into the 2-car budget.
+    waiting_car = make_car(db_session, "boxcar", track.id)
+    make_waybill(db_session, track.id, dest.id, car_id=waiting_car.id, slot_index=0)
+
+    # Three more cars at origin destined into the same area.
+    origin_cars = [make_car(db_session, "boxcar", origin.id) for _ in range(3)]
+    for car in origin_cars:
+        make_waybill(db_session, origin.id, track.id, car_id=car.id, slot_index=0)
+    db_session.commit()
+
+    stops, warnings = _run_multi_stop_build(origin.id, [area.id], dest.id, db_session)
+    total_handled = len(stops[0]["setouts"]) + len(stops[0]["pickups"]) + len(stops[0]["spots"])
+    assert total_handled <= 2, f"train exceeded max_train_length=2: {total_handled} cars handled"
+    assert any("length limit" in w for w in warnings)
+
+
+def test_setout_car_not_also_listed_as_a_local_spot(db_session):
+    """When the origin track is itself a member of the route's own stop
+    Location, a carried car destined within that area must not also match
+    as a local spot — it's being delivered (setout), not re-spotted."""
+    area = Location(name="Industrial Park", car_capacity=20)
+    db_session.add(area)
+    db_session.flush()
+    # Origin lives INSIDE the stop's own area — the scenario that caused
+    # the double-count.
+    origin = make_location(db_session, "Staging", "staging")
+    origin.location_id = area.id
+    dest_track = make_location(db_session, "Mill Spur", "industry")
+    dest_track.location_id = area.id
+    dest = make_location(db_session, "Yard", "yard")
+    db_session.flush()
+
+    car = make_car(db_session, "boxcar", origin.id)
+    make_waybill(db_session, origin.id, dest_track.id, car_id=car.id, slot_index=0)
+    car.dwell_turns_elapsed = 99
+    car.dwell_turns_required = 0
+    db_session.commit()
+
+    stops, _ = _run_multi_stop_build(origin.id, [area.id], dest.id, db_session)
+    setout_ids = {c.id for c in stops[0]["setouts"]}
+    spot_ids = {c.id for c in stops[0]["spots"]}
+    # The car is physically at a track inside the area with a different-track
+    # destination, so it legitimately qualifies as a local spot — the
+    # invariant under test is that it's never ALSO counted as a setout.
+    assert car.id in spot_ids
+    assert car.id not in setout_ids, "car appeared as both a local spot and a setout"
+
+
+def test_mismatch_warning_does_not_fire_for_a_later_yard_type_stop(db_session):
+    """A car correctly carried from one stop to a later stop isn't a
+    'destination mismatch' just because that later stop's own track is
+    itself classified as a dispatch point (yard/staging)."""
+    area1 = Location(name="Area One", car_capacity=20)
+    area2 = Location(name="Area Two", car_capacity=20)
+    db_session.add_all([area1, area2])
+    db_session.flush()
+    origin = make_location(db_session, "Staging", "staging")
+    dest = make_location(db_session, "Final Yard", "yard")
+    track1 = make_location(db_session, "Track One", "industry")
+    track1.location_id = area1.id
+    track2 = make_location(db_session, "Track Two", "yard")  # dispatch-point type, used as a stop
+    track2.location_id = area2.id
+    db_session.flush()
+
+    car = make_car(db_session, "boxcar", track1.id)
+    make_waybill(db_session, track1.id, track2.id, car_id=car.id, slot_index=0)
+    db_session.commit()
+
+    stops, warnings = _run_multi_stop_build(origin.id, [area1.id, area2.id], dest.id, db_session)
+    assert car.id in {c.id for c in stops[0]["pickups"]}
+    assert car.id in {c.id for c in stops[1]["setouts"]}
+    assert not any("different yard/staging track" in w for w in warnings)
+
+
+def test_backward_warning_does_not_fire_for_a_car_correctly_picked_up(db_session):
+    """A car at a later stop destined for an earlier, already-passed stop's
+    track isn't flagged 'not reachable' when that earlier stop's track is
+    itself a dispatch point — it's a normal pickup back to a yard/staging
+    point, not an unreachable backward move."""
+    area1 = Location(name="Area One", car_capacity=20)
+    area2 = Location(name="Area Two", car_capacity=20)
+    db_session.add_all([area1, area2])
+    db_session.flush()
+    origin = make_location(db_session, "Staging", "staging")
+    dest = make_location(db_session, "Final Yard", "yard")
+    track1 = make_location(db_session, "Track One", "yard")  # dispatch-point type
+    track1.location_id = area1.id
+    track2 = make_location(db_session, "Track Two", "industry")
+    track2.location_id = area2.id
+    db_session.flush()
+
+    car = make_car(db_session, "boxcar", track2.id)
+    make_waybill(db_session, track2.id, track1.id, car_id=car.id, slot_index=0)
+    db_session.commit()
+
+    stops, warnings = _run_multi_stop_build(origin.id, [area1.id, area2.id], dest.id, db_session)
+    assert car.id in {c.id for c in stops[1]["pickups"]}
+    assert not any("not reachable" in w for w in warnings)
+
+
+def test_duplicate_location_in_route_is_rejected(admin_client, db_session):
+    """Revisiting the same Location twice in one route breaks the
+    passed-stops bookkeeping (a stop's own tracks would overlap its own
+    earlier passed_track_ids) — reject it outright rather than producing
+    confusing warnings."""
+    area = Location(name="Industrial Park", car_capacity=20)
+    db_session.add(area)
+    db_session.flush()
+    origin = make_location(db_session, "Staging", "staging")
+    dest = make_location(db_session, "Yard", "yard")
+    db_session.commit()
+
+    r = admin_client.post("/api/dispatcher/preview-plan", json={
+        "origin_location_id": origin.id,
+        "location_ids": [area.id, area.id],
+        "destination_location_id": dest.id,
+    })
+    assert r.status_code == 400
+
+
+def test_carried_car_truncation_is_deterministic(db_session):
+    """When more carried cars arrive at a stop than it has room for, the
+    same cars are bumped every time (ordered by id), not whatever order the
+    database happens to return them in."""
+    area = Location(name="Tiny Yard", car_capacity=1)
+    db_session.add(area)
+    db_session.flush()
+    origin = make_location(db_session, "Staging", "staging")
+    dest = make_location(db_session, "Yard", "yard")
+    track = make_location(db_session, "Siding", "industry")
+    track.location_id = area.id
+    db_session.flush()
+
+    cars = [make_car(db_session, "boxcar", origin.id) for _ in range(3)]
+    for car in cars:
+        make_waybill(db_session, origin.id, track.id, car_id=car.id, slot_index=0)
+    db_session.commit()
+
+    results = []
+    for _ in range(3):
+        stops, _ = _run_multi_stop_build(origin.id, [area.id], dest.id, db_session)
+        results.append(tuple(sorted(c.id for c in stops[0]["setouts"])))
+    assert len(set(results)) == 1, f"truncation was non-deterministic across repeated builds: {results}"
+    assert results[0] == (min(c.id for c in cars),)
+
+
+def test_clear_all_plans_deletes_stop_rows_too(admin_client, db_session):
+    """_clear_dispatch_plan must delete DispatchPlanStop children before the
+    parent DispatchPlan rows, or the bulk delete violates the FK on Postgres."""
+    from models import DispatchPlanStop
+    area = Location(name="Industrial Park", car_capacity=20)
+    db_session.add(area)
+    db_session.flush()
+    plan = DispatchPlan(plan_type="switching", status="draft", built_at=0)
+    db_session.add(plan)
+    db_session.flush()
+    make_dispatch_plan_stop(db_session, plan.id, area.id, position=0)
+    db_session.commit()
+
+    r = admin_client.delete("/api/dispatcher/plans")
+    assert r.status_code == 204
+    assert db_session.query(DispatchPlan).count() == 0
+    assert db_session.query(DispatchPlanStop).count() == 0

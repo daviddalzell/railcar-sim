@@ -4,6 +4,7 @@
 import csv
 import io
 import json
+import logging
 import xml.etree.ElementTree as ET
 import zipfile
 from datetime import datetime
@@ -20,6 +21,8 @@ from database import get_db
 from models import Car, CarType, CommodityCarTypeMap, DispatchPlan, DispatchPlanStop, Industry, Location, MovementLog, Track, Waybill
 from converters import row_to_dict
 from schemas import CarImportCommit
+
+logger = logging.getLogger("waypoint")
 
 UPLOADS_DIR = Path("uploads")
 
@@ -247,9 +250,23 @@ async def import_data(request: Request, file: UploadFile = File(...), db: Sessio
     dispatch_plan_rows = tables.get("dispatch_plan", [])
     is_new_dispatch_format = "dispatch_plan_stop" in tables
     if not is_new_dispatch_format:
+        # A location_id with no matching row in this same backup (deleted
+        # after the plan was built, or a hand-edited file) would otherwise
+        # insert a DispatchPlanStop with a dangling FK — on Postgres that
+        # raises and aborts the *entire* import, including every other
+        # table's otherwise-valid data. Skip just that plan's stop instead.
+        valid_location_ids = {
+            row["id"] for row in tables.get("switching_areas", tables.get("locations", []))
+        }
         synthesized_stops = []
         for row in dispatch_plan_rows:
             if row.get("location_id") is None:
+                continue
+            if row["location_id"] not in valid_location_ids:
+                logger.warning(
+                    "Import: dispatch_plan %s references missing location_id %s — "
+                    "importing with zero stops", row.get("id"), row["location_id"],
+                )
                 continue
             synthesized_stops.append({
                 "plan_id": row["id"],
