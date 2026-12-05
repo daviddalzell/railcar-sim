@@ -66,7 +66,8 @@ class MoveRequest(BaseModel):
 
 class DispatchBuildRequest(BaseModel):
     origin_location_id: int
-    location_id: int
+    location_id: Optional[int] = None  # deprecated — single-stop; use location_ids
+    location_ids: Optional[list[int]] = None
     destination_location_id: int
     excluded_car_ids: list[int] = []
 
@@ -183,6 +184,7 @@ class SessionCarResult(BaseModel):
 
 class SessionEndRequest(BaseModel):
     cars: list[SessionCarResult]
+    final: bool = True  # False for a multi-stop session's "Finished at Location X" calls
 
 
 class LayoutSettingsUpdate(BaseModel):

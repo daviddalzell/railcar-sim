@@ -188,12 +188,7 @@ def test_operator_cannot_build_dispatch_plan(operator_client, db_session):
 
 def test_operator_cannot_delete_dispatch_plan(operator_client, db_session):
     from models import DispatchPlan
-    import json
-    plan = DispatchPlan(
-        plan_type="switching", status="draft",
-        setout_ids_json="[]", pickup_ids_json="[]",
-        spots_ids_json="[]", available_spots=0, built_at=0,
-    )
+    plan = DispatchPlan(plan_type="switching", status="draft", built_at=0)
     db_session.add(plan)
     db_session.flush()
     r = operator_client.delete(f"/api/dispatcher/plan/{plan.id}")
@@ -202,11 +197,7 @@ def test_operator_cannot_delete_dispatch_plan(operator_client, db_session):
 
 def test_operator_can_update_plan_status(operator_client, db_session):
     from models import DispatchPlan
-    plan = DispatchPlan(
-        plan_type="switching", status="draft",
-        setout_ids_json="[]", pickup_ids_json="[]",
-        spots_ids_json="[]", available_spots=0, built_at=0,
-    )
+    plan = DispatchPlan(plan_type="switching", status="draft", built_at=0)
     db_session.add(plan)
     db_session.flush()
     r = operator_client.patch(f"/api/dispatcher/plan/{plan.id}/status", json={"status": "active"})
@@ -215,11 +206,7 @@ def test_operator_can_update_plan_status(operator_client, db_session):
 
 def test_operator_cannot_update_plan_identity(operator_client, db_session):
     from models import DispatchPlan
-    plan = DispatchPlan(
-        plan_type="switching", status="draft",
-        setout_ids_json="[]", pickup_ids_json="[]",
-        spots_ids_json="[]", available_spots=0, built_at=0,
-    )
+    plan = DispatchPlan(plan_type="switching", status="draft", built_at=0)
     db_session.add(plan)
     db_session.flush()
     r = operator_client.patch(f"/api/dispatcher/plan/{plan.id}/identity",

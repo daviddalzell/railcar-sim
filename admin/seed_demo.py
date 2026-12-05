@@ -94,7 +94,7 @@ def seed_demo():
     from database import SessionLocal, DEFAULT_CAR_TYPES
     from sqlalchemy import text
     from models import (
-        Car, CarType, CommodityCarTypeMap, DispatchPlan,
+        Car, CarType, CommodityCarTypeMap, DispatchPlan, DispatchPlanStop,
         Industry, Location, MovementLog, Track, Waybill,
     )
 
@@ -113,7 +113,7 @@ def seed_demo():
                 print(f"[seed_demo] Purged {purged} uploaded file(s) from storage")
 
         # ── Truncate in reverse FK order ────────────────────────────────────
-        for model in (DispatchPlan, MovementLog, Waybill, Car,
+        for model in (DispatchPlanStop, DispatchPlan, MovementLog, Waybill, Car,
                       CommodityCarTypeMap, Industry, Track, Location, CarType):
             db.query(model).delete(synchronize_session=False)
         db.flush()
@@ -281,18 +281,23 @@ def seed_demo():
         plan = DispatchPlan(
             plan_type="switching",
             origin_location_id=loc_staging.id,
-            location_id=yard_area.id,
             destination_location_id=loc_yard.id,
-            setout_ids_json=json.dumps(setout_ids),
-            pickup_ids_json=json.dumps(pickup_ids),
-            spots_ids_json=json.dumps([]),
-            available_spots=len(setout_ids),
             built_at=_time.time(),
             status="draft",
             train_number="MBW-101",
             train_name="Millbrook Local",
         )
         db.add(plan)
+        db.flush()
+        db.add(DispatchPlanStop(
+            plan_id=plan.id,
+            location_id=yard_area.id,
+            position=0,
+            setout_ids_json=json.dumps(setout_ids),
+            pickup_ids_json=json.dumps(pickup_ids),
+            spots_ids_json=json.dumps([]),
+            available_spots=len(setout_ids),
+        ))
 
         db.commit()
         print(f"[seed_demo] Millbrook & Western seeded: "

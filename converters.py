@@ -137,11 +137,10 @@ def location_group_to_dict(area: Location, db: Session) -> dict:
 switching_area_to_dict = location_group_to_dict
 
 
-def dispatch_plan_to_dict(plan: DispatchPlan, db: Session) -> dict:
-    setout_ids = json.loads(plan.setout_ids_json or "[]")
-    pickup_ids = json.loads(plan.pickup_ids_json or "[]")
-    spots_ids  = json.loads(plan.spots_ids_json or "[]")
-    power_ids  = json.loads(plan.power_ids_json or "[]")
+def dispatch_plan_stop_to_dict(stop, db: Session) -> dict:
+    setout_ids = json.loads(stop.setout_ids_json or "[]")
+    pickup_ids = json.loads(stop.pickup_ids_json or "[]")
+    spots_ids  = json.loads(stop.spots_ids_json or "[]")
 
     def _enrich(car_id, role):
         car = db.get(Car, car_id)
@@ -151,15 +150,40 @@ def dispatch_plan_to_dict(plan: DispatchPlan, db: Session) -> dict:
         d["role"] = role
         return d
 
-    setouts     = [d for cid in setout_ids if (d := _enrich(cid, "setout"))]
-    pickups     = [d for cid in pickup_ids if (d := _enrich(cid, "pickup"))]
-    spots       = [d for cid in spots_ids  if (d := _enrich(cid, "spot"))]
+    return {
+        "id": stop.id,
+        "location_id": stop.location_id,
+        "location_name": stop.location.name if stop.location else None,
+        "position": stop.position,
+        "setouts": [d for cid in setout_ids if (d := _enrich(cid, "setout"))],
+        "pickups": [d for cid in pickup_ids if (d := _enrich(cid, "pickup"))],
+        "spots":   [d for cid in spots_ids  if (d := _enrich(cid, "spot"))],
+        "available_spots": stop.available_spots,
+        "special_instructions": stop.special_instructions,
+        "status": stop.status or "pending",
+    }
+
+
+def dispatch_plan_to_dict(plan: DispatchPlan, db: Session) -> dict:
+    power_ids = json.loads(plan.power_ids_json or "[]")
+
+    def _enrich(car_id, role):
+        car = db.get(Car, car_id)
+        if not car:
+            return None
+        d = car_to_dict(car)
+        d["role"] = role
+        return d
+
     power_cars  = [d for cid in power_ids  if (d := _enrich(cid, "power"))]
     caboose_car = _enrich(plan.caboose_id, "caboose") if plan.caboose_id else None
 
     origin = db.get(Track, plan.origin_location_id) if plan.origin_location_id else None
-    area = db.get(Location, plan.location_id) if plan.location_id else None
     destination = db.get(Track, plan.destination_location_id) if plan.destination_location_id else None
+
+    # plan.stops is already ordered by position (relationship order_by).
+    stops = [dispatch_plan_stop_to_dict(s, db) for s in plan.stops]
+    first = stops[0] if stops else None
 
     return {
         "id": plan.id,
@@ -167,16 +191,18 @@ def dispatch_plan_to_dict(plan: DispatchPlan, db: Session) -> dict:
         "status": plan.status or "draft",
         "origin_location_id": plan.origin_location_id,
         "origin_name": origin.name if origin else None,
-        "location_id": plan.location_id,
-        "location_name": area.name if area else None,
+        # Back-compat (issue #80): old callers read these flat, stop-0 fields.
+        "location_id": first["location_id"] if first else None,
+        "location_name": first["location_name"] if first else None,
+        "setouts": first["setouts"] if first else [],
+        "pickups": first["pickups"] if first else [],
+        "spots": first["spots"] if first else [],
+        "available_spots": first["available_spots"] if first else 0,
+        "stops": stops,
         "destination_location_id": plan.destination_location_id,
         "destination_name": destination.name if destination else None,
-        "setouts": setouts,
-        "pickups": pickups,
-        "spots": spots,
         "power": power_cars,
         "caboose": caboose_car,
-        "available_spots": plan.available_spots,
         "built_at": plan.built_at,
         "train_number": plan.train_number,
         "train_name": plan.train_name,
@@ -240,6 +266,7 @@ def start_session_clock(db: Session, force: bool = False):
     c.paused_accum_s = 0.0
     c.start_time = s.clock_start_time
     c.speed = s.clock_speed
+    c.touched_car_ids_json = "[]"
     db.commit()
 
 
