@@ -297,7 +297,8 @@ def session_end(request: Request, req: SessionEndRequest, db: Session = Depends(
                 user: dict = Depends(get_current_user)):
     from routers import ops_events
     from routers.automation import auto_assign_one_car, weighted_shuffle
-    if not db.get(SessionClock, 1):
+    clock = db.get(SessionClock, 1)
+    if not clock:
         # Already ended (e.g. a duplicate/retried request) — nothing left to process,
         # and re-running the dwell increment below would double-count every car.
         return {"updated": []}
@@ -357,10 +358,19 @@ def session_end(request: Request, req: SessionEndRequest, db: Session = Depends(
         db.refresh(car)
         updated.append(car_to_dict(car))
 
+    # Accumulate touched ids across every /session/end call in this session
+    # (issue #80 partial completion calls this once per stop) — the final
+    # call's dwell-advance pass below must exclude cars touched at EARLIER
+    # stops too, not just this call's own req.cars, or a car moved at an
+    # earlier stop gets wrongly aged a turn when the trip wraps up.
+    session_touched_ids = set(json.loads(clock.touched_car_ids_json or "[]")) | touched_ids
+    clock.touched_car_ids_json = json.dumps(list(session_touched_ids))
+    db.commit()
+
     if req.final:
         # Every other non-power car dwelled through this session unmoved — advance its clock.
         db.query(Car).filter(
-            Car.car_type.notin_(POWER_CAR_TYPES), Car.id.notin_(touched_ids)
+            Car.car_type.notin_(POWER_CAR_TYPES), Car.id.notin_(session_touched_ids)
         ).update({Car.dwell_turns_elapsed: Car.dwell_turns_elapsed + 1}, synchronize_session=False)
         db.commit()
         clear_session_clock(db)

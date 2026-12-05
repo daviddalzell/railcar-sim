@@ -246,6 +246,11 @@ class SessionClock(Base):
     paused_accum_s: Mapped[float] = mapped_column(default=0.0)
     start_time: Mapped[str] = mapped_column(String, default="08:00")
     speed: Mapped[int] = mapped_column(Integer, default=4)
+    # Car ids touched by ANY /session/end call so far this session (issue #80
+    # partial completion) — accumulated across non-final calls so the final
+    # call's dwell-advance-for-untouched-cars pass doesn't re-penalize a car
+    # that was already moved at an earlier stop in this same session.
+    touched_car_ids_json: Mapped[str] = mapped_column(String, default="[]", server_default="[]")
 
 
 class DispatchPlan(Base):

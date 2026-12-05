@@ -233,6 +233,11 @@ def init_db():
             conn.commit()
         except Exception:
             pass
+        try:
+            conn.execute(text("ALTER TABLE session_clock ADD COLUMN touched_car_ids_json TEXT DEFAULT '[]'"))
+            conn.commit()
+        except Exception:
+            pass
         # One-time migration: move producer industries' data to outbound fields
         conn.execute(text("""
             UPDATE industries

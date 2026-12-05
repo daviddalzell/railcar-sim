@@ -208,6 +208,9 @@ def test_session_end_final_true_after_partial_calls_completes_session(client, db
     assert untouched_car.dwell_turns_elapsed == 3  # bulk increment now applied, once
     assert db_session.get(SessionClock, 1) is None  # clock cleared on the final call
 
+    db_session.refresh(stop1_car)
+    assert stop1_car.dwell_turns_elapsed == 0  # moved at the non-final call — not re-aged by the final one
+
 
 # ── Gating: dwell excludes a car from automatic selection until satisfied ───
 

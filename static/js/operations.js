@@ -263,7 +263,7 @@ function detectSpottingConflicts() {
     (byIndustry[car.toIndustryId] = byIndustry[car.toIndustryId] || []).push(car);
   }
   const conflicts = [];
-  const flaggedCarIds = new Set();  // a car already flagged by industry capacity isn't flagged twice
+  const flaggedRowIds = new Set();  // a row already flagged by industry capacity isn't flagged twice
 
   for (const [indId, incoming] of Object.entries(byIndustry)) {
     const ind = appState.industries.find(i => i.id === parseInt(indId));
@@ -283,7 +283,7 @@ function detectSpottingConflicts() {
         ].filter(Boolean).join(" · "),
         capacity: industryCapacity, current: currentCount, cars: incoming,
       });
-      incoming.forEach(car => flaggedCarIds.add(car.id));
+      incoming.forEach(car => flaggedRowIds.add(car.rowId));
       _seedConflictDecisions(incoming, industryCapacity - currentCount, car => carTypeMatchesIndustry(car, ind));
     }
   }
@@ -294,7 +294,7 @@ function detectSpottingConflicts() {
   // resolving the more specific industry conflict resolves this one too.
   const byTrack = {};
   for (const car of relevant) {
-    if (flaggedCarIds.has(car.id)) continue;
+    if (flaggedRowIds.has(car.rowId)) continue;
     const ind = appState.industries.find(i => i.id === car.toIndustryId);
     if (!ind || ind.location_id == null) continue;
     (byTrack[ind.location_id] = byTrack[ind.location_id] || []).push(car);
@@ -348,7 +348,7 @@ function renderSpottingConflicts() {
       ${conflicts.map(({ key, label, meta, capacity, current, cars: incoming }) => {
         const available = capacity - current;
         const spotCount = incoming.filter(c => {
-          const sc = appState.session.cars.find(x => x.id === c.id);
+          const sc = appState.session.cars.find(x => x.rowId === c.rowId);
           return sc?.conflictDecision === "spot";
         }).length;
         const spotsLeft = available - spotCount;
@@ -363,7 +363,7 @@ function renderSpottingConflicts() {
             <button class="outline small conflict-accept-suggestion" data-conflict-key="${key}">Accept suggestion</button>
           </div>
           ${incoming.map(car => {
-            const sc = appState.session.cars.find(x => x.id === car.id);
+            const sc = appState.session.cars.find(x => x.rowId === car.rowId);
             const decision = sc?.conflictDecision || null;
             const isHeld = decision === "hold";
             const isSpot = decision === "spot";
@@ -377,10 +377,10 @@ function renderSpottingConflicts() {
               </div>
               <div class="conflict-car-actions">
                 <button class="outline small conflict-spot-btn${isSpot ? " is-active" : ""}"
-                        data-car-id="${car.id}" data-conflict-key="${key}"
+                        data-row-id="${car.rowId}" data-conflict-key="${key}"
                         ${spotDisabled ? "disabled" : ""}>&#10003; Spot</button>
                 <button class="outline small conflict-hold-btn${isHeld ? " is-active" : ""}"
-                        data-car-id="${car.id}" data-conflict-key="${key}">Hold</button>
+                        data-row-id="${car.rowId}" data-conflict-key="${key}">Hold</button>
               </div>
             </div>`;
           }).join("")}
@@ -391,10 +391,10 @@ function renderSpottingConflicts() {
   // Spot button handler
   el.querySelectorAll(".conflict-spot-btn").forEach(btn => {
     btn.addEventListener("click", () => {
-      const carId = parseInt(btn.dataset.carId);
+      const rowId = btn.dataset.rowId;
       const conflictKey = btn.dataset.conflictKey;
       const conflict = (appState.session.conflicts || []).find(c => c.key === conflictKey);
-      const sc = appState.session.cars.find(c => c.id === carId);
+      const sc = appState.session.cars.find(c => c.rowId === rowId);
       if (!conflict || !sc) return;
       const available = conflict.capacity - conflict.current;
 
@@ -406,7 +406,7 @@ function renderSpottingConflicts() {
         return;
       }
       const spotCount = conflict.cars.filter(c => {
-        const x = appState.session.cars.find(s => s.id === c.id);
+        const x = appState.session.cars.find(s => s.rowId === c.rowId);
         return x?.conflictDecision === "spot";
       }).length;
       if (spotCount >= available) return; // defensive guard
@@ -414,7 +414,7 @@ function renderSpottingConflicts() {
       if (spotCount + 1 >= available) {
         // All spots claimed — auto-commit undecided cars as hold
         conflict.cars.forEach(car => {
-          const x = appState.session.cars.find(s => s.id === car.id);
+          const x = appState.session.cars.find(s => s.rowId === car.rowId);
           if (x && x.conflictDecision !== "spot") x.conflictDecision = "hold";
         });
         _commitConflictDecisions(conflict);
@@ -428,10 +428,10 @@ function renderSpottingConflicts() {
   // Hold button handler
   el.querySelectorAll(".conflict-hold-btn").forEach(btn => {
     btn.addEventListener("click", () => {
-      const carId = parseInt(btn.dataset.carId);
+      const rowId = btn.dataset.rowId;
       const conflictKey = btn.dataset.conflictKey;
       const conflict = (appState.session.conflicts || []).find(c => c.key === conflictKey);
-      const sc = appState.session.cars.find(c => c.id === carId);
+      const sc = appState.session.cars.find(c => c.rowId === rowId);
       if (!conflict || !sc) return;
 
       if (sc.conflictDecision === "hold" && sc.status === "cp") {
@@ -555,13 +555,19 @@ function renderActiveSession() {
   const { total, done, cp, pending } = sessionProgress();
   const allWorked = pending === 0;
   const progressLabel = `${done + cp} / ${total} worked${allWorked ? " — ready to end session" : ""}`;
+  // A multi-stop session is wrapped up through its own stops' "Finished at
+  // Location X" buttons (the last one runs the full teardown) — a single
+  // always-present global End Session button would let an operator finalize
+  // the whole trip after working only the first stop, silently dropping
+  // every car at the stops that were never reached.
+  const isMultiStop = (appState.session.stops || []).length > 1;
 
   $("#ops-header-buttons").innerHTML = `
     <span class="session-progress-label muted">${progressLabel}</span>
     <button id="btn-cancel-session" class="outline secondary">✕ Cancel Session</button>
-    <button id="btn-end-session" class="contrast">⬛ End Session</button>
+    ${isMultiStop ? "" : '<button id="btn-end-session" class="contrast">⬛ End Session</button>'}
   `;
-  document.getElementById("btn-end-session").addEventListener("click", handleEndSession);
+  document.getElementById("btn-end-session")?.addEventListener("click", handleEndSession);
   document.getElementById("btn-cancel-session").addEventListener("click", async () => {
     const btn = document.getElementById("btn-cancel-session");
     if (!btn.dataset.confirm) {
@@ -939,10 +945,18 @@ async function loadDispatcherPanel() {
 
   [originSel, destSel].forEach(sel => sel.addEventListener("change", queueHintStripUpdate));
 
-  $("#btn-add-stop").addEventListener("click", () => {
-    dispStopAreaIds.push(null);
-    renderStopSelects();
-  });
+  const addStopBtn = $("#btn-add-stop");
+  // Guarded: loadDispatcherPanel() re-runs on every Operations-tab visit,
+  // and unlike the change listeners above (idempotent if duplicated), this
+  // one has a side effect — re-attaching it unguarded would push N entries
+  // per click after N tab visits instead of 1.
+  if (!addStopBtn.dataset.wired) {
+    addStopBtn.dataset.wired = "1";
+    addStopBtn.addEventListener("click", () => {
+      dispStopAreaIds.push(null);
+      renderStopSelects();
+    });
+  }
 
   try {
     dispatchPlans = await api("GET", "/api/dispatcher/plans") || [];
@@ -1044,10 +1058,16 @@ function renderDispatcherPreview(containerEl, preview, handlers) {
   containerEl.querySelectorAll(".car-row-remove").forEach(btn => {
     btn.addEventListener("click", () => {
       const carId = parseInt(btn.dataset.carId);
-      const role = btn.dataset.role;
-      const stopIndex = parseInt(btn.dataset.stopIndex);
-      const stop = preview.stops[stopIndex];
-      stop[role] = (stop[role] || []).filter(c => c.id !== carId);
+      // excluded_car_ids excludes a car from the whole consist, not just one
+      // stop (a car's pickup-then-setout across stops is one movement, not
+      // independent ones — the backend applies this globally). Remove it
+      // from every stop's lists here too, so the preview doesn't keep
+      // showing a row that Confirm will silently drop.
+      preview.stops.forEach(stop => {
+        ["setouts", "pickups", "spots"].forEach(role => {
+          stop[role] = (stop[role] || []).filter(c => c.id !== carId);
+        });
+      });
       preview._removedIds = preview._removedIds || new Set();
       preview._removedIds.add(carId);
       renderDispatcherPreview(containerEl, preview, handlers);

@@ -266,6 +266,7 @@ def start_session_clock(db: Session, force: bool = False):
     c.paused_accum_s = 0.0
     c.start_time = s.clock_start_time
     c.speed = s.clock_speed
+    c.touched_car_ids_json = "[]"
     db.commit()
 
 
