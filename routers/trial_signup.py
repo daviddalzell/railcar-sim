@@ -29,6 +29,11 @@ router = APIRouter(prefix="/api", tags=["trial_signup"])
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 TRIAL_DAYS = 60
 PENDING_EXPIRY_DAYS = 7  # an unconfirmed signup's link goes stale after this long
+# Minimum gap between resent confirmation emails for the same pending signup —
+# the only thing stopping this public, unauthenticated endpoint from being
+# scripted to email-bomb an arbitrary address (MAX_SIGNUPS_PER_DAY only caps
+# brand-new signups, not resends to an email that's already pending).
+RESEND_COOLDOWN_SECONDS = 60
 # Global cap on signup *requests* per rolling 24h — the one gate standing
 # between this public, unauthenticated endpoint and someone scripting it to
 # flood pending rows / confirmation emails. No per-IP limiting (nothing here
@@ -121,8 +126,15 @@ def create_trial_signup(data: TrialSignupCreate, db: Session = Depends(get_db)):
             existing.railway_name = railway_name
             existing.confirm_token = secrets.token_urlsafe(24)
             existing.created_at = datetime.utcnow()
+            existing.last_sent_at = datetime.utcnow()
             db.commit()
-        _send_confirm_email(email, railway_name, existing.confirm_token)
+            _send_confirm_email(email, railway_name, existing.confirm_token)
+        elif datetime.utcnow() - existing.last_sent_at >= timedelta(seconds=RESEND_COOLDOWN_SECONDS):
+            existing.last_sent_at = datetime.utcnow()
+            db.commit()
+            _send_confirm_email(email, railway_name, existing.confirm_token)
+        # else: still in cooldown — report success without actually re-sending,
+        # same response shape either way so this isn't a usable timing oracle.
         return {"ok": True, "pending": True}
 
     cutoff = datetime.now(timezone.utc) - timedelta(days=1)

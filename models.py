@@ -101,6 +101,11 @@ class TrialSignup(Base):
     tenant_slug: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     confirmed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
+    # Separate from created_at (which also drives the 7-day pending-link
+    # expiry and must not be bumped by a resend) — tracks the last time a
+    # confirmation email actually went out, so repeated POSTs for the same
+    # pending email can be cooled down without touching that expiry.
+    last_sent_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
 
 
 class Location(Base):

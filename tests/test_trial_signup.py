@@ -152,6 +152,41 @@ def test_duplicate_pending_signup_resends_without_new_row(client, db_session, mo
     assert calls == []  # never provisioned
 
 
+def test_resend_within_cooldown_is_not_actually_emailed(client, db_session, monkeypatch):
+    """A public, unauthenticated endpoint that resends on every call with no
+    throttle is an email bomb waiting to happen — repeated POSTs within the
+    cooldown must not trigger a second outbound email."""
+    import routers.trial_signup as trial_signup_module
+    sent = []
+    monkeypatch.setattr(trial_signup_module, "_send_confirm_email",
+                         lambda email, name, token: sent.append(email))
+
+    client.post("/api/trial-signup", json={"railway_name": "First RR", "email": "spam@example.com"})
+    assert len(sent) == 1
+
+    for _ in range(5):
+        r = client.post("/api/trial-signup", json={"railway_name": "First RR", "email": "spam@example.com"})
+        assert r.status_code == 201  # still reports success — no timing oracle
+    assert len(sent) == 1  # none of the rapid repeats actually sent anything
+
+
+def test_resend_after_cooldown_sends_again(client, db_session, monkeypatch):
+    import routers.trial_signup as trial_signup_module
+    sent = []
+    monkeypatch.setattr(trial_signup_module, "_send_confirm_email",
+                         lambda email, name, token: sent.append(email))
+
+    client.post("/api/trial-signup", json={"railway_name": "First RR", "email": "patient@example.com"})
+    assert len(sent) == 1
+
+    row = db_session.query(TrialSignup).filter_by(email="patient@example.com").first()
+    row.last_sent_at = datetime.utcnow() - timedelta(seconds=trial_signup_module.RESEND_COOLDOWN_SECONDS + 1)
+    db_session.commit()
+
+    client.post("/api/trial-signup", json={"railway_name": "First RR", "email": "patient@example.com"})
+    assert len(sent) == 2
+
+
 def test_duplicate_confirmed_signup_returns_existing_tenant(client, db_session, monkeypatch):
     calls = []
     _patch_provisioning(monkeypatch, calls)

@@ -23,7 +23,8 @@ def upgrade() -> None:
             confirm_token VARCHAR NOT NULL UNIQUE,
             tenant_slug VARCHAR,
             confirmed_at TIMESTAMP WITHOUT TIME ZONE,
-            created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now()
+            created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now(),
+            last_sent_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now()
         )
     """))
 
