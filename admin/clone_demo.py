@@ -23,6 +23,7 @@ _TABLES = [
     "cars",
     "waybills",
     "dispatch_plan",
+    "dispatch_plan_stop",
     "layout_settings",
 ]
 

@@ -52,7 +52,7 @@ def main() -> None:
 
 SEQUENCE_TABLES = [
     "cars", "car_types", "locations", "tracks", "industries", "waybills",
-    "movement_logs", "dispatch_plan",
+    "movement_logs", "dispatch_plan", "dispatch_plan_stop",
 ]
 
 

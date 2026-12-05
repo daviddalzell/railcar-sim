@@ -23,6 +23,7 @@ import sys
 TENANT_TABLES = [
     # Order matters: FK dependents first
     "movement_logs",
+    "dispatch_plan_stop",
     "dispatch_plan",
     "waybills",
     "cars",

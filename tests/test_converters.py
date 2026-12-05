@@ -11,6 +11,7 @@ import json
 
 from converters import dispatch_plan_to_dict, location_group_to_dict, track_to_dict
 from models import DispatchPlan, Location, Track
+from tests.conftest import make_dispatch_plan_stop
 
 
 def test_track_to_dict_has_location_id_not_switching_area_id(db_session):
@@ -52,13 +53,13 @@ def test_dispatch_plan_to_dict_has_location_name_not_switching_area(db_session):
     plan = DispatchPlan(
         plan_type="switching", status="draft",
         origin_location_id=origin.id,
-        location_id=group.id,
         destination_location_id=dest.id,
-        setout_ids_json="[]", pickup_ids_json="[]",
-        spots_ids_json="[]", available_spots=0, built_at=0,
+        built_at=0,
     )
     db_session.add(plan)
     db_session.flush()
+    make_dispatch_plan_stop(db_session, plan.id, group.id)
+    db_session.refresh(plan)
 
     d = dispatch_plan_to_dict(plan, db_session)
     assert d["location_id"] == group.id

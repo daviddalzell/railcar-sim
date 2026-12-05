@@ -66,7 +66,8 @@ class MoveRequest(BaseModel):
 
 class DispatchBuildRequest(BaseModel):
     origin_location_id: int
-    location_id: int
+    location_id: Optional[int] = None  # deprecated — single-stop; use location_ids
+    location_ids: Optional[list[int]] = None
     destination_location_id: int
     excluded_car_ids: list[int] = []
 
