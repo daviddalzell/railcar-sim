@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 David Dalzell
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Elastic-2.0
 
 // Generic, dependency-free leaf utilities used by every frontend section:
 // DOM shorthands, the API fetch wrapper, toast notifications, and small

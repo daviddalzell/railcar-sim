@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 David Dalzell
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Elastic-2.0
 
 """/admin/trigger-deploy — shared-secret gate + delegation to admin.trigger_deploy."""
 

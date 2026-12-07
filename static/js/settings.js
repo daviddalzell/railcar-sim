@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 David Dalzell
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Elastic-2.0
 
 // Settings tab (tenant name, AI provider + API keys, member management) and
 // the account dialog (email, change password, sign out). Loaded as a classic

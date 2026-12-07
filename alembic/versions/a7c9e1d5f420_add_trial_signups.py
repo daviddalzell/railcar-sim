@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 David Dalzell
+# SPDX-License-Identifier: Elastic-2.0
+
 """add trial_signups table
 
 Revision ID: a7c9e1d5f420

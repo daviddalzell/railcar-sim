@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 David Dalzell
+# SPDX-License-Identifier: Elastic-2.0
+
 """add touched_car_ids_json to session_clock
 
 Revision ID: c3e7f9a1b204

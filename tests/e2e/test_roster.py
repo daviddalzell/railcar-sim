@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 David Dalzell
+# SPDX-License-Identifier: Elastic-2.0
+
 """Roster flow — add a car manually through the UI and confirm it renders in the
 grid. Exercises the Roster module (`app.js`: add-car form, `#btn-save-car`,
 `renderCarGrid`) end to end against the real API."""

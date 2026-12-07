@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 David Dalzell
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Elastic-2.0
 
 """Trial-to-Patreon conversion and 60-day trial expiry sweep in
 admin/sync_patreon.py. These are the pieces of sync() extracted to take a

@@ -337,4 +337,7 @@ For an automated token export, install the [Tokens Studio for Figma](https://tok
 
 ## License
 
-[MIT](LICENSE) — Copyright 2026 David Dalzell
+[Elastic License 2.0](LICENSE) — Copyright 2026 David Dalzell
+
+You're free to use, modify, and self-host this software. The one thing
+you can't do is offer it to third parties as a hosted or managed service.

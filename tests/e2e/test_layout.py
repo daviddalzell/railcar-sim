@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 David Dalzell
+# SPDX-License-Identifier: Elastic-2.0
+
 """Layout flow — build a Location → Track → Industry through the UI and confirm
 each level renders. Exercises the largest extracted module (`layout.js`:
 `loadLayout`, `renderLocationTree`, `renderIndustryList`, the location/track/

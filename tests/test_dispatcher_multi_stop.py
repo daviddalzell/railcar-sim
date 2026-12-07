@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 David Dalzell
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Elastic-2.0
 
 """Multi-stop dispatch route tests (issue #80): carry-forward between stops,
 per-stop capacity, backward-move detection, excluded_car_ids correctness,
