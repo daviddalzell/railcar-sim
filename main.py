@@ -53,6 +53,7 @@ from routers import (
     admin,
     admin_keys,
     demo_leads,
+    trial_signup,
     feedback,
 )
 
@@ -186,6 +187,16 @@ def signup(request: Request):
     return templates.TemplateResponse("signup.html", {"request": request})
 
 
+@app.get("/trial")
+def trial(request: Request):
+    return templates.TemplateResponse("trial.html", {"request": request})
+
+
+@app.get("/trial/confirm")
+def trial_confirm(request: Request):
+    return templates.TemplateResponse("trial_confirm.html", {"request": request})
+
+
 @app.get("/updates")
 def changelog(request: Request):
     return templates.TemplateResponse("changelog.html", {"request": request})
@@ -261,5 +272,6 @@ app.include_router(ops_events.router)
 # Admin key management and public redemption — no tenant auth required
 app.include_router(admin_keys.router)
 app.include_router(demo_leads.router)
+app.include_router(trial_signup.router)
 # SYNC_SECRET / admin-cookie gated — no tenant auth required
 app.include_router(admin.router)

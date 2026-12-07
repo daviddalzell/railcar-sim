@@ -4,8 +4,13 @@
 """Patreon membership sync — catches webhooks that were missed.
 
 Fetches all active Patreon members for the campaign, then:
+  - Converts confirmed trial tenants into Patreon-backed ones when an active
+    member's email matches an existing, unconverted trial (rather than
+    provisioning a second tenant for the same person)
   - Provisions tenants for active members who don't have one yet
   - Suspends tenants whose member is no longer an active patron
+  - Suspends confirmed trial tenants whose 60-day window expired without
+    ever converting (30-day grace via suspend_tenant's default)
 
 Required env vars:
   PATREON_ACCESS_TOKEN  Creator access token from Patreon developer portal
@@ -17,6 +22,7 @@ Usage:
 
 import logging
 import os
+from datetime import datetime, timezone
 
 import requests
 
@@ -63,6 +69,78 @@ def fetch_all_members(campaign_id: str) -> list[dict]:
     return members
 
 
+def find_convertible_trial(db, email: str):
+    """Return the Tenant for a confirmed trial signup matching this email
+    that hasn't been linked to a Patreon membership yet, or None.
+
+    Matching by email (not patreon_member_id, which a trial tenant never
+    has) is what lets a trial user who later subscribes on Patreon upgrade
+    their existing layout instead of getting a second, orphaned one."""
+    from models import Tenant, TrialSignup
+
+    row = (
+        db.query(TrialSignup)
+        .filter(TrialSignup.email == email.strip().lower(), TrialSignup.confirmed_at.isnot(None))
+        .first()
+    )
+    if not row:
+        return None
+    tenant = db.query(Tenant).filter(Tenant.slug == row.tenant_slug).first()
+    if tenant and tenant.patreon_member_id is None:
+        return tenant
+    return None
+
+
+def convert_trial_to_patreon(db, tenant, member_id: str) -> None:
+    """Attach a Patreon membership to an existing trial tenant. The trial's
+    60-day expiry no longer applies once a real subscription is paying for
+    access — ongoing Patreon status (checked elsewhere in this same sync)
+    governs suspension from here on, same as every other Patreon tenant."""
+    from middleware.tenant import invalidate_tenant_cache
+
+    tenant.patreon_member_id = member_id
+    tenant.subscription_status = "active"
+    tenant.subscription_expires_at = None
+    db.commit()
+    invalidate_tenant_cache(tenant.slug)
+
+
+def sweep_expired_trials(db, dry_run: bool = False) -> list[str]:
+    """Suspend (30-day grace, via suspend_tenant's own default) any confirmed
+    trial tenant whose 60 days are up with no Patreon membership attached.
+
+    Scoped to trial-originated tenants only — access-key tenants have their
+    own separate, human-driven renewal-reminder flow (send_renewal_reminders)
+    and aren't touched here."""
+    from models import Tenant, TrialSignup
+
+    candidates = (
+        db.query(Tenant)
+        .join(TrialSignup, TrialSignup.tenant_slug == Tenant.slug)
+        .filter(
+            Tenant.patreon_member_id.is_(None),
+            Tenant.subscription_status == "active",
+            Tenant.subscription_expires_at.isnot(None),
+            TrialSignup.confirmed_at.isnot(None),
+        )
+        .all()
+    )
+    now = datetime.now(timezone.utc)
+    slugs = []
+    for tenant in candidates:
+        expires = tenant.subscription_expires_at
+        if expires.tzinfo is None:
+            expires = expires.replace(tzinfo=timezone.utc)
+        if expires < now:
+            slugs.append(tenant.slug)
+
+    if not dry_run:
+        from admin.provisioning import suspend_tenant
+        for slug in slugs:
+            suspend_tenant(slug)
+    return slugs
+
+
 def sync(dry_run: bool = False) -> dict:
     from dotenv import load_dotenv
     load_dotenv()
@@ -99,10 +177,11 @@ def sync(dry_run: bool = False) -> dict:
         db.close()
 
     provisioned = []
+    converted = []
     suspended = []
     skipped = []
 
-    # Provision active members who have no tenant
+    # Provision (or convert) active members who have no Patreon-linked tenant
     for member_id, member in active.items():
         if member_id in existing_by_member_id:
             skipped.append(member_id)
@@ -111,6 +190,20 @@ def sync(dry_run: bool = False) -> dict:
         if not email:
             logger.warning(f"Active member {member_id} has no email — skipping")
             continue
+
+        db = SessionLocal()
+        try:
+            trial_tenant = find_convertible_trial(db, email)
+            if trial_tenant:
+                logger.info(f"Converting trial tenant {trial_tenant.slug!r} → Patreon member {member_id}")
+                if not dry_run:
+                    convert_trial_to_patreon(db, trial_tenant, member_id)
+                    converted.append(email)
+                else:
+                    converted.append(f"[dry-run] {email}")
+                continue
+        finally:
+            db.close()
 
         db = SessionLocal()
         try:
@@ -148,12 +241,23 @@ def sync(dry_run: bool = False) -> dict:
             suspend_tenant(tenant.slug)
         suspended.append(tenant.slug)
 
+    # Suspend trial tenants whose 60-day window expired without converting
+    db = SessionLocal()
+    try:
+        trial_expired = sweep_expired_trials(db, dry_run=dry_run)
+    finally:
+        db.close()
+    for slug in trial_expired:
+        logger.info(f"Trial expired without conversion — suspended {slug!r} (30-day grace)")
+
     result = {
         "campaign_id": campaign_id,
         "patreon_members": len(members),
         "active_patrons": len(active),
         "provisioned": provisioned,
+        "converted": converted,
         "suspended": suspended,
+        "trial_expired": trial_expired,
         "skipped": len(skipped),
     }
     logger.info("Sync complete", extra=result)
