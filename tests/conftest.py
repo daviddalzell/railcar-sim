@@ -20,7 +20,7 @@ if importlib.util.find_spec("playwright") is None:
 
 from database import Base, get_db
 from main import app
-from models import Car, CommodityCarTypeMap, Industry, Track, Waybill
+from models import Car, CommodityCarTypeMap, DispatchPlanStop, Industry, Track, Waybill
 
 
 @pytest.fixture()
@@ -107,3 +107,21 @@ def make_commodity_map(db, commodity, car_type):
     db.add(entry)
     db.flush()
     return entry
+
+
+def make_dispatch_plan_stop(db, plan_id, location_id, position=0,
+                            setout_ids=None, pickup_ids=None, spots_ids=None,
+                            available_spots=0):
+    import json as _json
+    stop = DispatchPlanStop(
+        plan_id=plan_id,
+        location_id=location_id,
+        position=position,
+        setout_ids_json=_json.dumps(setout_ids or []),
+        pickup_ids_json=_json.dumps(pickup_ids or []),
+        spots_ids_json=_json.dumps(spots_ids or []),
+        available_spots=available_spots,
+    )
+    db.add(stop)
+    db.flush()
+    return stop

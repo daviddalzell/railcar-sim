@@ -351,11 +351,7 @@ def test_committed_plan_has_no_car_delete_route(admin_client, db_session):
     remove one afterward."""
     from models import DispatchPlan
 
-    plan = DispatchPlan(
-        plan_type="switching", status="draft",
-        setout_ids_json="[]", pickup_ids_json="[]",
-        spots_ids_json="[]", available_spots=0, built_at=0,
-    )
+    plan = DispatchPlan(plan_type="switching", status="draft", built_at=0)
     db_session.add(plan)
     db_session.flush()
     car = make_car(db_session, "boxcar")
@@ -438,15 +434,10 @@ def test_power_reassignable_once_plan_completes(admin_client, db_session):
     caboose = make_car(db_session, "caboose")
     done = DispatchPlan(
         plan_type="switching", status="complete",
-        setout_ids_json="[]", pickup_ids_json="[]", spots_ids_json="[]",
         power_ids_json=f"[{loco.id}]", caboose_id=caboose.id,
-        available_spots=0, built_at=0,
+        built_at=0,
     )
-    new_plan = DispatchPlan(
-        plan_type="switching", status="draft",
-        setout_ids_json="[]", pickup_ids_json="[]", spots_ids_json="[]",
-        available_spots=0, built_at=0,
-    )
+    new_plan = DispatchPlan(plan_type="switching", status="draft", built_at=0)
     db_session.add_all([done, new_plan])
     db_session.commit()
 
@@ -466,14 +457,9 @@ def test_power_still_exclusive_across_active_plans(admin_client, db_session):
     loco = make_car(db_session, "locomotive")
     active = DispatchPlan(
         plan_type="switching", status="active",
-        setout_ids_json="[]", pickup_ids_json="[]", spots_ids_json="[]",
-        power_ids_json=f"[{loco.id}]", available_spots=0, built_at=0,
+        power_ids_json=f"[{loco.id}]", built_at=0,
     )
-    new_plan = DispatchPlan(
-        plan_type="switching", status="draft",
-        setout_ids_json="[]", pickup_ids_json="[]", spots_ids_json="[]",
-        available_spots=0, built_at=0,
-    )
+    new_plan = DispatchPlan(plan_type="switching", status="draft", built_at=0)
     db_session.add_all([active, new_plan])
     db_session.commit()
 
@@ -496,8 +482,7 @@ def test_power_assignment_rejects_locomotive_not_at_origin(admin_client, db_sess
     caboose_elsewhere = make_car(db_session, "caboose", elsewhere.id)
     plan = DispatchPlan(
         plan_type="switching", status="draft", origin_location_id=origin.id,
-        setout_ids_json="[]", pickup_ids_json="[]", spots_ids_json="[]",
-        available_spots=0, built_at=0,
+        built_at=0,
     )
     db_session.add(plan)
     db_session.commit()
