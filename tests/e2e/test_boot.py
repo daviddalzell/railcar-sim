@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 David Dalzell
+# SPDX-License-Identifier: Elastic-2.0
+
 """App-boot smoke test — the single highest-value guard against the regression
 class this frontend refactor could introduce: a `<script>` load-order break or a
 missing/renamed static module. If the app loads clean with every JS/CSS module

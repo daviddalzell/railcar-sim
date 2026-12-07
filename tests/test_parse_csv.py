@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 David Dalzell
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Elastic-2.0
 
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))

@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 David Dalzell
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Elastic-2.0
 
 """Dispatcher build-algorithm tests: per-track capacity, industry spot
 capacity, destination-mismatch warnings, warning persistence, and the

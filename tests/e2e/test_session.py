@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 David Dalzell
+# SPDX-License-Identifier: Elastic-2.0
+
 """Dispatcher → operating-session lifecycle — the highest-value, most-coupled
 flow (`operations.js`: dispatcher build, session start/mark/end, which call
 across each other and into the clock). This test seeds a dispatchable layout via

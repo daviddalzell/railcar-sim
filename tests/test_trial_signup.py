@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 David Dalzell
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Elastic-2.0
 
 """Self-serve 60-day trial signup from the landing page: request
 (/api/trial-signup) and confirm (/api/trial-confirm/{token})."""

@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 David Dalzell
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Elastic-2.0
 
 """Manual ordering of tracks (within a Location) and industries (within a Track)."""
 

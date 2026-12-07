@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 David Dalzell
+# SPDX-License-Identifier: Elastic-2.0
+
 """Waybill flow — seed a minimal shipper/receiver layout via the REST API, then
 drive the UI to generate waybills and confirm they land in the pool. Exercises
 the generate dialog (`app.js`: `#btn-generate-waybills` → `#btn-confirm-generate`

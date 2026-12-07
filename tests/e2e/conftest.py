@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 David Dalzell
+# SPDX-License-Identifier: Elastic-2.0
+
 """Shared fixtures for the Playwright e2e suite.
 
 These tests drive a real browser against a real uvicorn server (not the

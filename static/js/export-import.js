@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 David Dalzell
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Elastic-2.0
 
 // Export / Import tab actions: layout ZIP backup download + restore, photo
 // library open/purge, and the Import Cars (CSV / JMRI XML) preview dialog.

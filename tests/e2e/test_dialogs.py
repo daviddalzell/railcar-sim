@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 David Dalzell
+# SPDX-License-Identifier: Elastic-2.0
+
 """Dialog hygiene smoke — native <dialog> open/close. CLAUDE.md flags "dialog
 won't dismiss" as a recurring bug class (a `display` rule left inline on a
 <dialog> defeats `dialog:not([open]){display:none}`, so `.close()` leaves it

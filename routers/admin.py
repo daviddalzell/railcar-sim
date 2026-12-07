@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 David Dalzell
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Elastic-2.0
 
 """Admin endpoints guarded by SYNC_SECRET (external cron / scripts), plus the
 password-gated admin dashboard. Access-key management and public redemption

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 David Dalzell
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Elastic-2.0
 
 // Waybill pool (Waybills tab): list, add/edit/delete, Generate waybills
 // dialog, and pool-level Auto-assign. Loaded as a classic script before

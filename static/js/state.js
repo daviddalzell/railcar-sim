@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 David Dalzell
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Elastic-2.0
 
 // Shared mutable state, read/written by 2+ frontend sections (Roster,
 // Waybills, Operations, Session, Layout, Dispatcher, Settings). Exposed as

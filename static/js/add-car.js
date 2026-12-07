@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 David Dalzell
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Elastic-2.0
 
 // Photo library, and Add car via photo (incl. the AI vision analysis +
 // stylize flow). Loaded as a classic script before app.js. openPhotoLibrary

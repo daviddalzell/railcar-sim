@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 David Dalzell
+# SPDX-License-Identifier: Elastic-2.0
+
 """Dispatcher build-preview edge cases from #64 — PR #50 added power-car-type
 exclusion, the max-train-length cap, and removing a car from the preview
 before confirming, all covered by backend TestClient tests
