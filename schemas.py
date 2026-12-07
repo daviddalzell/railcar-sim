@@ -184,6 +184,7 @@ class SessionCarResult(BaseModel):
 
 class SessionEndRequest(BaseModel):
     cars: list[SessionCarResult]
+    final: bool = True  # False for a multi-stop session's "Finished at Location X" calls
 
 
 class LayoutSettingsUpdate(BaseModel):

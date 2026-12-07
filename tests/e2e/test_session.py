@@ -59,7 +59,7 @@ def test_dispatch_and_run_session(page: Page):
 
     # Build a consist through the dispatcher.
     page.locator("#disp-origin").select_option(str(staging))
-    page.locator("#disp-area").select_option(str(group))
+    page.locator(".disp-stop-select").first.select_option(str(group))
     page.locator("#disp-destination").select_option(str(staging))
     page.locator("#btn-build-consist").click()
 

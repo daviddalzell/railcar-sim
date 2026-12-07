@@ -157,6 +157,61 @@ def test_session_end_idempotent_does_not_double_increment(client, db_session):
     assert car.dwell_turns_elapsed == 1  # second call is a no-op — clock already cleared
 
 
+# ── Partial completion: final=False (issue #80 Phase 2) ─────────────────────
+
+def test_session_end_final_false_moves_cars_but_leaves_clock_running(client, db_session):
+    db_session.add(SessionClock(id=1))
+    staging = make_location(db_session, "Staging", "staging")
+    industry_track = make_location(db_session, "Mill Spur", "industry")
+    moved_car = make_car(db_session, "boxcar", staging.id)
+    make_waybill(db_session, staging.id, industry_track.id, car_id=moved_car.id, slot_index=0)
+    untouched_car = make_car(db_session, "boxcar", industry_track.id)
+    untouched_car.dwell_turns_elapsed = 2
+    untouched_car.dwell_turns_required = 5
+    db_session.commit()
+
+    r = client.post("/api/session/end", json={
+        "cars": [{"car_id": moved_car.id, "status": "done"}],
+        "final": False,
+    })
+    assert r.status_code == 200
+    assert len(r.json()["updated"]) == 1
+
+    db_session.refresh(moved_car)
+    db_session.refresh(untouched_car)
+    assert moved_car.current_location_id == industry_track.id  # the move itself still applies
+    assert untouched_car.dwell_turns_elapsed == 2  # bulk dwell-increment skipped — not final yet
+    assert db_session.get(SessionClock, 1) is not None  # clock stays running
+
+
+def test_session_end_final_true_after_partial_calls_completes_session(client, db_session):
+    db_session.add(SessionClock(id=1))
+    staging = make_location(db_session, "Staging", "staging")
+    industry_track = make_location(db_session, "Mill Spur", "industry")
+    stop1_car = make_car(db_session, "boxcar", staging.id)
+    make_waybill(db_session, staging.id, industry_track.id, car_id=stop1_car.id, slot_index=0)
+    untouched_car = make_car(db_session, "boxcar", industry_track.id)
+    untouched_car.dwell_turns_elapsed = 2
+    untouched_car.dwell_turns_required = 5
+    db_session.commit()
+
+    r1 = client.post("/api/session/end", json={
+        "cars": [{"car_id": stop1_car.id, "status": "done"}],
+        "final": False,
+    })
+    assert r1.status_code == 200
+
+    r2 = client.post("/api/session/end", json={"cars": [], "final": True})
+    assert r2.status_code == 200
+
+    db_session.refresh(untouched_car)
+    assert untouched_car.dwell_turns_elapsed == 3  # bulk increment now applied, once
+    assert db_session.get(SessionClock, 1) is None  # clock cleared on the final call
+
+    db_session.refresh(stop1_car)
+    assert stop1_car.dwell_turns_elapsed == 0  # moved at the non-final call — not re-aged by the final one
+
+
 # ── Gating: dwell excludes a car from automatic selection until satisfied ───
 
 def test_dispatcher_outbound_excludes_still_dwelling_car(db_session):
