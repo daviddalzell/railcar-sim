@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<!-- SPDX-FileCopyrightText: 2026 David Dalzell -->
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Confirm your trial — Waypoint</title>
+  <link rel="icon" type="image/png" href="/static/favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat+Alternates:wght@600&display=swap" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0e1117;
+      color: #c8cdd8;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    a { color: #d97706; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    header {
+      padding: 1.5rem 2rem;
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      border-bottom: 1px solid #1e2330;
+    }
+    .logo-mark { width: 32px; height: 32px; border-radius: 6px; display: block; }
+    .logo-name { font-family: "Montserrat Alternates", system-ui, sans-serif; font-size: 1.05rem; font-weight: 600; color: #f0f2f5; letter-spacing: -0.01em; }
+
+    main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 1.5rem;
+      text-align: center;
+    }
+
+    .box {
+      max-width: 440px;
+      text-align: left;
+      background: #161b26;
+      border: 1px solid #2d3447;
+      border-radius: 10px;
+      padding: 1.75rem;
+    }
+    .box h1 { font-size: 1.1rem; color: #f0f2f5; margin-bottom: 0.6rem; }
+    .box p { font-size: 0.9rem; color: #8b95a5; line-height: 1.6; margin-bottom: 0.6rem; }
+    .box a.layout-link { display: inline-block; margin-top: 0.4rem; font-weight: 600; }
+    .box.error h1 { color: #f87171; }
+
+    footer {
+      text-align: center;
+      padding: 1.5rem 2rem;
+      font-size: 0.78rem;
+      color: #2d3447;
+      border-top: 1px solid #1e2330;
+    }
+    footer a { color: #3d4556; }
+    footer a:hover { color: #5a6475; text-decoration: none; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <img src="/static/favicon.png" alt="Waypoint" class="logo-mark" />
+    <span class="logo-name">WAYPOINT</span>
+  </header>
+
+  <main>
+    <div class="box" id="confirm-box">
+      <h1>Confirming your trial&hellip;</h1>
+      <p>One moment while we set up your layout.</p>
+    </div>
+  </main>
+
+  <footer>
+    &copy; 2026 Waypoint &mdash;
+    <a href="/">Home</a> &middot;
+    <a href="mailto:support@waypoint-ops.com">Support</a>
+  </footer>
+
+<script>
+(function () {
+  var box = document.getElementById("confirm-box");
+  var params = new URLSearchParams(window.location.search);
+  var token = params.get("token");
+
+  if (!token) {
+    box.classList.add("error");
+    box.innerHTML = "<h1>Missing confirmation token</h1><p>This link looks incomplete. Please check the link in your email, or <a href=\"/trial\">start a new trial</a>.</p>";
+    return;
+  }
+
+  fetch("/api/trial-confirm/" + encodeURIComponent(token))
+    .then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); })
+    .then(function (result) {
+      if (result.ok) {
+        box.innerHTML = "<h1>Your layout is ready 🚂</h1>" +
+          "<p>You'll be prompted to set a password on your first visit.</p>" +
+          "<a class=\"layout-link\" href=\"" + result.data.tenant_url + "\">" + result.data.tenant_url + "</a>";
+      } else {
+        box.classList.add("error");
+        box.innerHTML = "<h1>Couldn't confirm your trial</h1><p>" +
+          (result.data.detail || "Something went wrong.") +
+          " <a href=\"/trial\">Start a new trial</a></p>";
+      }
+    })
+    .catch(function () {
+      box.classList.add("error");
+      box.innerHTML = "<h1>Network error</h1><p>Please check your connection and try the link again.</p>";
+    });
+})();
+</script>
+</body>
+</html>
