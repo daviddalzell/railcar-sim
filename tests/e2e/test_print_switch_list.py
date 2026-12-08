@@ -185,3 +185,9 @@ def test_print_quick_op_session_has_flat_sections_no_stop_heading(page: Page):
     expect(region.locator(".print-stop-heading")).to_have_count(0)
     expect(region).to_contain_text("QOPS 1")
     expect(region).to_contain_text("QO Mill Spur (Quick Op Print Yard)")
+
+    # Every sheet gets a blank Notes section — e.g. for writing down where a
+    # CP'd car actually ended up, decided during physical switching rather
+    # than in the app, so it can't be tied to a specific row at print time.
+    expect(region.locator(".print-notes")).to_contain_text("Notes")
+    expect(region.locator(".print-note-line")).to_have_count(4)

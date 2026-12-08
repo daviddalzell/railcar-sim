@@ -115,6 +115,17 @@
     text-align: right;
   }
 
+  .print-notes {
+    margin-top: 0.75rem;
+    page-break-inside: avoid;
+  }
+
+  .print-note-line {
+    margin: 0;
+    height: 1.4rem;
+    border-bottom: 1px solid #999;
+  }
+
   .print-footer {
     margin-top: 1rem;
     font-size: 9pt;

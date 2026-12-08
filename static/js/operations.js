@@ -962,6 +962,13 @@ function buildPrintSheetHtml(meta, stopGroups) {
         ${meta.warnings?.length ? `<div class="print-warnings">${meta.warnings.map(w => `<p>⚠ ${w}</p>`).join("")}</div>` : ""}
       </div>
       ${stopGroups.map(printStopGroupHtml).join("")}
+      <div class="print-notes">
+        <p class="print-section-label">Notes</p>
+        <p class="print-note-line"></p>
+        <p class="print-note-line"></p>
+        <p class="print-note-line"></p>
+        <p class="print-note-line"></p>
+      </div>
       <p class="print-footer">Generated ${new Date().toLocaleString()}</p>
     </div>`;
 }
