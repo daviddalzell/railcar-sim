@@ -8,15 +8,23 @@ the API, then drives the full UI lifecycle: build a consist, start a session,
 mark a car worked, and end the session.
 
 Note: this flow is what surfaced the `appState.session` and `Track.location_type`
-regressions during development — exactly the coupling the module split risked."""
+regressions during development — exactly the coupling the module split risked.
+
+Waybills are built directly (POST /api/waybills + PUT /cars/{id}/slots) rather
+than through /api/generate-waybills + /api/auto-assign-waybills — see
+test_dispatcher_preview.py's module docstring for why: those two endpoints
+operate over the *entire* accumulated layout across every e2e test sharing
+this DB, and auto-assign's weighted shuffle can hand a car a waybill
+generated for an earlier test's industry (e.g. another boxcar+grain mill)
+entirely by chance."""
 
 from playwright.sync_api import Page, expect
 
 
 def _seed_dispatchable_layout(page: Page):
     """Seed a Location with a staging origin and an industry destination, a
-    consumer industry, generated+assigned waybills, a freight car staged with an
-    active waybill, and a locomotive for power. Returns (staging_id, group_id,
+    consumer industry, a freight car staged with a direct inbound waybill to
+    that industry, and a locomotive for power. Returns (staging_id, group_id,
     loco_id) needed to drive the dispatcher UI."""
     req = page.request
     group = req.post("/api/locations", data={"name": "Op Yard"}).json()["id"]
@@ -38,13 +46,17 @@ def _seed_dispatchable_layout(page: Page):
             "industry_role": "consumer",
         },
     )
-    req.post("/api/generate-waybills", data={"replace": True})
-    req.post(
+    car_id = req.post(
         "/api/cars",
         data={"car_type": "boxcar", "reporting_marks": "BNSF",
               "car_number": "1", "current_location_id": staging},
-    )
-    req.post("/api/auto-assign-waybills", data={})
+    ).json()["id"]
+    wb_id = req.post(
+        "/api/waybills",
+        data={"name": "test-wb", "origin_id": staging, "destination_id": mill,
+              "commodity": "grain", "required_car_type": "boxcar"},
+    ).json()["id"]
+    req.put(f"/api/cars/{car_id}/slots", data={"slots": [{"slot_index": 0, "waybill_id": wb_id}]})
     loco = req.post(
         "/api/cars",
         data={"car_type": "locomotive", "reporting_marks": "ENG",

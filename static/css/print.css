@@ -1,0 +1,123 @@
+/* SPDX-FileCopyrightText: 2026 David Dalzell */
+/* SPDX-License-Identifier: Elastic-2.0 */
+
+#print-switch-list-region {
+  display: none;
+}
+
+@media print {
+  body > *:not(#print-switch-list-region) {
+    display: none !important;
+  }
+
+  #print-switch-list-region {
+    display: block !important;
+  }
+
+  .print-sheet {
+    font-family: Arial, Helvetica, sans-serif;
+    color: #000;
+    font-size: 12pt;
+    /* One shared column template for every car row on the sheet, so a long
+       value in one row's cell can't push that row's later columns out of
+       line with every other row's — the classic failure mode of flex +
+       per-child min-width, where each row sizes its own columns independently. */
+    --print-cols: 0.8rem 7rem 5rem 8rem 8rem 1fr;
+  }
+
+  .print-sheet-header h1 {
+    margin: 0;
+    font-size: 16pt;
+  }
+
+  .print-sheet-header h2 {
+    margin: 0.1rem 0 0.4rem;
+    font-size: 13pt;
+    font-weight: normal;
+  }
+
+  .print-meta-row {
+    display: flex;
+    gap: 1.5rem;
+    font-size: 11pt;
+    margin-bottom: 0.3rem;
+  }
+
+  .print-instructions,
+  .print-warnings {
+    border: 1px solid #000;
+    padding: 0.3rem 0.5rem;
+    margin: 0.3rem 0;
+    font-size: 11pt;
+  }
+
+  .print-warnings p {
+    margin: 0.1rem 0;
+  }
+
+  .print-stop-group {
+    margin-top: 0.6rem;
+    page-break-inside: avoid;
+  }
+
+  .print-stop-heading {
+    margin: 0.4rem 0 0.2rem;
+    font-size: 13pt;
+    border-bottom: 1px solid #000;
+  }
+
+  .print-section {
+    margin: 0.2rem 0 0.5rem;
+  }
+
+  .print-section-label {
+    font-weight: bold;
+    margin: 0.3rem 0 0.1rem;
+    text-decoration: underline;
+  }
+
+  .print-empty {
+    font-style: italic;
+    color: #555;
+  }
+
+  .print-car-row {
+    display: grid;
+    grid-template-columns: var(--print-cols);
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.15rem 0;
+    border-bottom: 1px dotted #999;
+  }
+
+  .print-car-row > * {
+    /* Grid items default to a min-width that fits their content, which
+       defeats text-overflow:ellipsis below — this lets a cell shrink to
+       its column's fixed width instead of forcing the row wider. */
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .print-checkbox {
+    display: inline-block;
+    width: 0.8rem;
+    height: 0.8rem;
+    border: 1px solid #000;
+  }
+
+  .print-car-marks {
+    font-weight: bold;
+  }
+
+  .print-car-industry {
+    text-align: right;
+  }
+
+  .print-footer {
+    margin-top: 1rem;
+    font-size: 9pt;
+    color: #555;
+  }
+}

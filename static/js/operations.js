@@ -109,6 +109,8 @@ function _startSessionFromPlan(plan) {
         carType: c.car_type,
         fromLocation: c.session_from_location_name,
         toLocation: c.session_to_location_name,
+        fromLocationId: c.current_location_id,
+        toLocationId: c.active_waybill?.destination_id ?? null,
         photoPath: c.photo_path || null,
         photoUrl: c.photo_url || null,
         industryName: c.active_waybill?.industry_name || null,
@@ -127,6 +129,8 @@ function _startSessionFromPlan(plan) {
         carType: c.car_type,
         fromLocation: c.session_from_location_name,
         toLocation: c.session_to_location_name,
+        fromLocationId: c.current_location_id,
+        toLocationId: c.active_waybill?.destination_id ?? null,
         photoPath: c.photo_path || null,
         photoUrl: c.photo_url || null,
         industryName: c.active_waybill?.industry_name || null,
@@ -143,6 +147,8 @@ function _startSessionFromPlan(plan) {
         carType: c.car_type,
         fromLocation: c.session_from_location_name,
         toLocation: c.session_to_location_name,
+        fromLocationId: c.current_location_id,
+        toLocationId: c.active_waybill?.destination_id ?? null,
         photoPath: c.photo_path || null,
         photoUrl: c.photo_url || null,
         industryName: c.active_waybill?.industry_name || null,
@@ -564,9 +570,11 @@ function renderActiveSession() {
 
   $("#ops-header-buttons").innerHTML = `
     <span class="session-progress-label muted">${progressLabel}</span>
+    <button id="btn-print-session" class="outline">🖨 Print</button>
     <button id="btn-cancel-session" class="outline secondary">✕ Cancel Session</button>
     ${isMultiStop ? "" : '<button id="btn-end-session" class="contrast">⬛ End Session</button>'}
   `;
+  document.getElementById("btn-print-session").addEventListener("click", printActiveSessionSwitchList);
   document.getElementById("btn-end-session")?.addEventListener("click", handleEndSession);
   document.getElementById("btn-cancel-session").addEventListener("click", async () => {
     const btn = document.getElementById("btn-cancel-session");
@@ -853,6 +861,163 @@ $("#btn-toggle-layout-status").addEventListener("click", () => {
   const collapsed = body.classList.toggle("hidden");
   btn.textContent = collapsed ? "▶" : "▼";
 });
+
+// ── Printable switch lists ──────────────────────────────────────────────────
+// Shared by the dispatcher consist card and the active session view — both
+// print the same three-section layout (Set Out / Spot Locally / Pick Up) from
+// a hidden #print-switch-list-region, triggered by window.print(). Each
+// surface's car shape is normalized to a common {marks, carType, from, to,
+// industryName, group} shape before building HTML.
+
+const PRINT_SECTION_ORDER = [
+  { group: "setout", label: "Set Out" },
+  { group: "spot", label: "Spot Locally" },
+  { group: "pickup", label: "Pick Up" },
+];
+
+// Resolves a Track id to "Track Name (Owning Area)", falling back to the bare
+// track name when it has no owning Location (e.g. most staging/yard tracks).
+function _printAreaLabel(trackId) {
+  if (trackId == null) return null;
+  const track = appState.locations.find(t => t.id === trackId);
+  if (!track) return null;
+  const area = track.location_id != null ? appState.switchingAreas.find(a => a.id === track.location_id) : null;
+  return area ? `${track.name} (${area.name})` : track.name;
+}
+
+function normalizeConsistCar(c, group) {
+  return {
+    marks: `${c.reporting_marks || "—"} ${c.car_number || ""}`.trim(),
+    carType: c.car_type,
+    from: c.current_location_name || "—",
+    to: c.active_waybill?.destination_name || "—",
+    industryName: c.active_waybill?.industry_name || null,
+    group,
+  };
+}
+
+// Dispatcher-originated session cars already carry resolved from/to display
+// names (set server-side) and print under a per-stop heading, so area labels
+// there would be redundant. Quick Op cars carry fromLocationId/toLocationId
+// instead (see _startSessionFromPlan) and have no stop heading, so this is
+// the one place that resolves them to "Track (Area)" for print.
+function normalizeSessionCar(c) {
+  const from = c.fromLocationId != null ? (_printAreaLabel(c.fromLocationId) || c.fromLocation) : c.fromLocation;
+  const to   = c.toLocationId   != null ? (_printAreaLabel(c.toLocationId)   || c.toLocation)   : c.toLocation;
+  const group = c.group === "arrivals" ? "setout" : c.group === "departures" ? "pickup" : "spot";
+  return {
+    marks: c.marks,
+    carType: c.carType,
+    from: from || "—",
+    to: to || "—",
+    industryName: c.industryName || null,
+    group,
+  };
+}
+
+function printCarRowHtml(car) {
+  return `
+    <div class="print-car-row">
+      <span class="print-checkbox"></span>
+      <span class="print-car-marks">${car.marks}</span>
+      <span class="print-car-type">${car.carType}</span>
+      <span class="print-car-from">${car.from}</span>
+      <span class="print-car-to">${car.to}</span>
+      <span class="print-car-industry">${car.industryName || "—"}</span>
+    </div>`;
+}
+
+function printSectionHtml(label, cars) {
+  if (!cars.length) return "";
+  return `
+    <div class="print-section">
+      <p class="print-section-label">${label}</p>
+      ${cars.map(printCarRowHtml).join("")}
+    </div>`;
+}
+
+function printStopGroupHtml(stopGroup) {
+  const sectioned = PRINT_SECTION_ORDER
+    .map(s => printSectionHtml(s.label, stopGroup.cars.filter(c => c.group === s.group)))
+    .join("");
+  return `
+    <div class="print-stop-group">
+      ${stopGroup.heading ? `<h3 class="print-stop-heading">${stopGroup.heading}</h3>` : ""}
+      ${sectioned || '<p class="print-empty">No cars.</p>'}
+    </div>`;
+}
+
+function buildPrintSheetHtml(meta, stopGroups) {
+  const layoutName = appState.settings?.name || document.querySelector("title")?.textContent || "";
+  return `
+    <div class="print-sheet">
+      <div class="print-sheet-header">
+        <h1>${layoutName}</h1>
+        <h2>${meta.title}</h2>
+        <div class="print-meta-row">
+          ${meta.departureTime ? `<span>Departs: ${meta.departureTime}</span>` : ""}
+          ${meta.crew ? `<span>${meta.crew}</span>` : ""}
+        </div>
+        ${meta.specialInstructions ? `<div class="print-instructions"><strong>${meta.instrLabel}:</strong> ${meta.specialInstructions}</div>` : ""}
+        ${meta.warnings?.length ? `<div class="print-warnings">${meta.warnings.map(w => `<p>⚠ ${w}</p>`).join("")}</div>` : ""}
+      </div>
+      ${stopGroups.map(printStopGroupHtml).join("")}
+      <p class="print-footer">Generated ${new Date().toLocaleString()}</p>
+    </div>`;
+}
+
+function openSwitchListPrint(meta, stopGroups) {
+  document.getElementById("print-switch-list-region").innerHTML = buildPrintSheetHtml(meta, stopGroups);
+  window.print();
+}
+
+function _printInstrLabel() {
+  return { free: "Notes", timetable_train_order: "Train Order", track_warrant: "Track Warrant" }[appState.opsMode] || "Notes";
+}
+
+function printConsistSwitchList(planId) {
+  const plan = dispatchPlans.find(p => p.id === planId);
+  if (!plan) return;
+  const stops = plan.stops || [];
+  const stopGroups = stops.map((stop, i) => ({
+    heading: stops.length > 1 ? `Stop ${i + 1} — ${stop.location_name}` : null,
+    cars: [
+      ...(stop.setouts || []).map(c => normalizeConsistCar(c, "setout")),
+      ...(stop.spots   || []).map(c => normalizeConsistCar(c, "spot")),
+      ...(stop.pickups || []).map(c => normalizeConsistCar(c, "pickup")),
+    ],
+  }));
+  const crew = [plan.engineer && `Eng: ${plan.engineer}`, plan.conductor && `Cond: ${plan.conductor}`].filter(Boolean).join("  ·  ");
+  openSwitchListPrint({
+    title: plan.train_number ? `Train #${plan.train_number}` : `Consist #${plan.id}`,
+    departureTime: plan.departure_time,
+    crew,
+    specialInstructions: plan.special_instructions,
+    instrLabel: _printInstrLabel(),
+    warnings: plan.warnings,
+  }, stopGroups);
+}
+
+function printActiveSessionSwitchList() {
+  const session = appState.session;
+  if (!session) return;
+  const stops = session.stops || [];
+  const stopGroups = stops.length
+    ? stops.map((stop, i) => ({
+        heading: stops.length > 1 ? `Stop ${i + 1} — ${stop.locationName}` : null,
+        cars: session.cars.filter(c => c.stopIndex === i).map(normalizeSessionCar),
+      }))
+    : [{ heading: null, cars: session.cars.map(normalizeSessionCar) }];
+  const crew = [session.engineer && `Eng: ${session.engineer}`, session.conductor && `Cond: ${session.conductor}`].filter(Boolean).join("  ·  ");
+  openSwitchListPrint({
+    title: session.trainNumber ? `Train #${session.trainNumber}` : "Quick Op Session",
+    departureTime: session.departureTime,
+    crew,
+    specialInstructions: session.specialInstructions,
+    instrLabel: _printInstrLabel(),
+    warnings: session.warnings,
+  }, stopGroups);
+}
 
 // ── Dispatcher ────────────────────────────────────────────────────────────────
 
@@ -1159,6 +1324,7 @@ function renderConsistCard(plan) {
         <span class="panel-title">${statusBadge} <strong>${trainTitle}${trainName}</strong>${depTime}</span>
       </div>
       <div class="button-row">
+        <button class="outline small consist-print" data-plan-id="${plan.id}"${total === 0 ? " disabled" : ""}>🖨 Print</button>
         <button class="consist-start-session" data-plan-id="${plan.id}"${(total === 0 || !hasPower || !!appState.session || plan.status === "complete") ? " disabled" : ""}>Start Session</button>
       </div>
     </div>
@@ -1228,6 +1394,9 @@ function wireConsistCard(planId) {
     const collapsed = body.classList.toggle("hidden");
     btn.textContent = collapsed ? "▶" : "▼";
   });
+
+  card.querySelector(`.consist-print[data-plan-id="${planId}"]`)
+    ?.addEventListener("click", () => printConsistSwitchList(planId));
 
   const powerSel   = card.querySelector(`.consist-power-select[data-plan-id="${planId}"]`);
   const cabooseSel = card.querySelector(`.consist-caboose-select[data-plan-id="${planId}"]`);

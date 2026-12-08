@@ -30,6 +30,7 @@
   <link rel="stylesheet" href="/static/css/settings.css?v={{ asset_version }}" />
   <link rel="stylesheet" href="/static/css/help.css?v={{ asset_version }}" />
   <link rel="stylesheet" href="/static/css/dialogs.css?v={{ asset_version }}" />
+  <link rel="stylesheet" href="/static/css/print.css?v={{ asset_version }}" />
   <link rel="icon" type="image/png" href="/static/favicon.png">
   {% if supabase_url %}
   <meta name="supabase-url"      content="{{ supabase_url }}">
@@ -968,6 +969,8 @@
     </section>
 
   </main>
+
+  <div id="print-switch-list-region"></div>
 
   <!-- Car detail dialog — lives outside tab sections so showModal() works from any tab -->
   <dialog id="car-detail-dialog">
