@@ -157,7 +157,11 @@ def create_trial_signup(data: TrialSignupCreate, db: Session = Depends(get_db)):
 
 @router.get("/trial-confirm/{token}")
 def confirm_trial_signup(token: str, db: Session = Depends(get_db)):
-    signup = db.query(TrialSignup).filter_by(confirm_token=token).first()
+    # Locks the row until this request commits or raises, so a second request
+    # for the same token (double-click, two devices, a link-scanner bot
+    # followed by the real click) blocks here instead of also reading
+    # confirmed_at as None and racing into provision_tenant a second time.
+    signup = db.query(TrialSignup).filter_by(confirm_token=token).with_for_update().first()
     if not signup:
         raise HTTPException(404, "This confirmation link is invalid. Please request a new trial.")
 
