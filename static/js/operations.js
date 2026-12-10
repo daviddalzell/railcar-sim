@@ -100,7 +100,6 @@ async function loadOperations() {
 
 function _startSessionFromPlan(plan) {
   appState.session = {
-    warnings: plan.warnings || [],
     cars: [
       ...plan.arrivals.map(c => ({
         rowId: String(c.id),
@@ -550,13 +549,12 @@ function renderActiveSession() {
   if (appState.session.trainName) titleParts.push(`"${appState.session.trainName}"`);
   $("#ops-title").textContent = titleParts.length ? titleParts.join(" ") : "Active Session";
 
-  const warnEl = $("#session-warnings");
-  if (appState.session.warnings?.length) {
-    warnEl.innerHTML = appState.session.warnings.map(w => `<p style="margin:0.2rem 0">⚠ ${w}</p>`).join("");
-    show(warnEl);
-  } else {
-    hide(warnEl);
-  }
+  // Build-time warnings (capacity, dwelling cars, destination mismatches,
+  // etc.) explain why the plan was built the way it was — useful in the
+  // pre-commit preview where an operator can still regenerate, but there's
+  // nothing left to act on once a session is actually running, so they
+  // aren't shown here.
+  hide($("#session-warnings"));
 
   const { total, done, cp, pending } = sessionProgress();
   const allWorked = pending === 0;
@@ -959,7 +957,6 @@ function buildPrintSheetHtml(meta, stopGroups) {
           ${meta.crew ? `<span>${meta.crew}</span>` : ""}
         </div>
         ${meta.specialInstructions ? `<div class="print-instructions"><strong>${meta.instrLabel}:</strong> ${meta.specialInstructions}</div>` : ""}
-        ${meta.warnings?.length ? `<div class="print-warnings">${meta.warnings.map(w => `<p>⚠ ${w}</p>`).join("")}</div>` : ""}
       </div>
       ${stopGroups.map(printStopGroupHtml).join("")}
       <div class="print-notes">
@@ -1001,7 +998,6 @@ function printConsistSwitchList(planId) {
     crew,
     specialInstructions: plan.special_instructions,
     instrLabel: _printInstrLabel(),
-    warnings: plan.warnings,
   }, stopGroups);
 }
 
@@ -1022,7 +1018,6 @@ function printActiveSessionSwitchList() {
     crew,
     specialInstructions: session.specialInstructions,
     instrLabel: _printInstrLabel(),
-    warnings: session.warnings,
   }, stopGroups);
 }
 
@@ -1310,17 +1305,15 @@ function renderConsistCard(plan) {
   }).join("");
   if (!total) carListHtml = '<p class="muted small">No cars in this consist.</p>';
 
-  const warningsHtml = (plan.warnings && plan.warnings.length) ? `
-    <ul class="consist-warnings muted small" style="margin:0.25rem 0 0;padding-left:1.1rem;color:var(--color-warning,#d68910)">
-      ${plan.warnings.map(w => `<li>${w}</li>`).join("")}
-    </ul>` : "";
-
-  const metaHtml = (crew || route || !hasPower || warningsHtml) ? `
+  // Build-time warnings (capacity, dwelling cars, destination mismatches,
+  // etc.) only matter while the plan can still be regenerated — they're
+  // shown in the build/rebuild preview, not here, once it's a saved,
+  // committed plan with nothing left to act on.
+  const metaHtml = (crew || route || !hasPower) ? `
     <div class="panel-body" style="padding-bottom:0.4rem">
       ${crew ? `<div class="muted small" style="font-size:0.8rem">${crew}</div>` : ""}
       ${route}
       ${!hasPower ? `<div class="muted small consist-no-power-hint" style="font-size:0.75rem;color:var(--color-warning,#e07b00)">⚠ No locomotive assigned — open to assign power</div>` : ""}
-      ${warningsHtml}
     </div>` : "";
 
   return `
@@ -1542,7 +1535,6 @@ function wireConsistCard(planId) {
         engineer:            plan.engineer             || "",
         conductor:           plan.conductor            || "",
         specialInstructions: plan.special_instructions || "",
-        warnings: plan.warnings || [],
         power:    plan.power    || [],
         caboose:  plan.caboose  || null,
         stops: stops.map(s => ({
