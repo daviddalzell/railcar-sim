@@ -198,3 +198,23 @@ def test_get_provider_ignores_demo_key_for_other_tenants():
         assert provider._api_key == "club-own-key"
     finally:
         del os.environ["DEMO_GEMINI_API_KEY"]
+
+
+def test_stylize_quota_status_for_unknown_email(client, db_session):
+    r = client.get("/api/cars/stylize-quota", params={"email": "never-seen@example.com"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["used"] == 0
+    assert body["remaining"] == demo_limits.STYLIZE_EMAIL_LIMIT
+
+
+def test_stylize_quota_status_reflects_usage(client, db_session, monkeypatch, tmp_path):
+    _make_demo(monkeypatch)
+    photo_path = _seed_photo(tmp_path)
+    client.post("/api/cars/stylize", json={"photo_path": photo_path, "email": "partial@example.com"})
+
+    r = client.get("/api/cars/stylize-quota", params={"email": "Partial@Example.com"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["used"] == 1
+    assert body["remaining"] == demo_limits.STYLIZE_EMAIL_LIMIT - 1

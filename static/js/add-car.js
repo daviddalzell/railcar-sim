@@ -162,6 +162,7 @@ $("#library-upload-input").addEventListener("change", async e => {
 let addMode = "photo"; // "photo" | "manual"
 let stylizedPath = null;
 let stylizeQuotaExceeded = false;
+let stylizeQuotaMessage = null;
 
 function showStylizeIdle() {
   show($("#stylize-idle"));
@@ -170,11 +171,16 @@ function showStylizeIdle() {
   hide($("#stylize-error"));
 }
 
-function _applyStylizeQuotaUI() {
+function _applyStylizeQuotaUI(message) {
   const btn = $("#btn-stylize");
   if (!btn) return;
   btn.disabled = true;
-  btn.title = "Image generation requires a paid Gemini API key";
+  btn.textContent = "✨ Image limit reached";
+  btn.title = message || "Image generation requires a paid Gemini API key";
+  if (message) {
+    $("#stylize-error-msg").textContent = message;
+    show($("#stylize-error"));
+  }
   updateDefaultImageOffer();
 }
 
@@ -183,6 +189,28 @@ function _applyStylizeQuotaUI() {
 // since nothing gets provisioned here; the per-email lifetime cap plus the
 // existing hourly/daily global caps (demo_limits.py) do the real cost-limiting.
 const DEMO_STYLIZE_EMAIL_KEY = "demo_stylize_email";
+
+// Called when the stylize section first becomes visible for a returning demo
+// visitor (email already stored) — proactively greys out the button if
+// they're already at their cap, instead of only finding out after clicking
+// Generate and getting a 403 back.
+async function _checkDemoStylizeQuota() {
+  if (stylizeQuotaExceeded) return;
+  if (!document.getElementById("demo-banner")) return;
+  const email = localStorage.getItem(DEMO_STYLIZE_EMAIL_KEY);
+  if (!email) return;
+  try {
+    const quota = await api("GET", `/api/cars/stylize-quota?email=${encodeURIComponent(email)}`);
+    if (quota.remaining <= 0) {
+      stylizeQuotaExceeded = true;
+      stylizeQuotaMessage = `You've used all ${quota.limit} free image generations for this email — subscribe to keep generating on your own layout.`;
+      _applyStylizeQuotaUI(stylizeQuotaMessage);
+    }
+  } catch {
+    // Non-critical — worst case the button stays enabled and the user finds
+    // out on click, same as before this check existed.
+  }
+}
 
 function runStylize() {
   if (stylizeQuotaExceeded) return;
@@ -211,10 +239,9 @@ async function _doStylize() {
     hide($("#stylize-processing"));
     if (err.status === 402 || err.status === 403) {
       stylizeQuotaExceeded = true;
-      $("#stylize-error-msg").textContent = err.message;
-      show($("#stylize-error"));
+      stylizeQuotaMessage = err.message;
       show($("#stylize-idle"));
-      _applyStylizeQuotaUI();
+      _applyStylizeQuotaUI(stylizeQuotaMessage);
     } else {
       $("#stylize-error-msg").textContent = "Stylize failed: " + err.message;
       show($("#stylize-error"));
@@ -330,7 +357,8 @@ function applyAnalysis(result) {
     stylizedPath = null;
     showStylizeIdle();
     show($("#stylize-section"));
-    if (stylizeQuotaExceeded) _applyStylizeQuotaUI();
+    if (stylizeQuotaExceeded) _applyStylizeQuotaUI(stylizeQuotaMessage);
+    else _checkDemoStylizeQuota();
   }
 }
 

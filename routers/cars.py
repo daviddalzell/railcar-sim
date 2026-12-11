@@ -176,6 +176,18 @@ def analyze_existing_photo(request: Request, data: AnalyzePhotoRequest):
     return analysis
 
 
+@router.get("/cars/stylize-quota")
+def stylize_quota(email: str, db: Session = Depends(get_db)):
+    """Lets the frontend proactively grey out the stylize button for a
+    returning demo visitor who's already used up their free images, instead
+    of only finding out after a wasted click-and-fail."""
+    import demo_limits
+    email = email.strip().lower()
+    row = db.query(DemoImageQuota).filter_by(email=email).first()
+    used = row.stylize_count if row else 0
+    return {"used": used, "limit": demo_limits.STYLIZE_EMAIL_LIMIT, "remaining": max(0, demo_limits.STYLIZE_EMAIL_LIMIT - used)}
+
+
 @router.post("/cars/stylize")
 def stylize_car_photo(request: Request, data: StylizeRequest, db: Session = Depends(get_db)):
     from auth import is_demo
