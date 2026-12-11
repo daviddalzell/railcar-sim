@@ -166,6 +166,7 @@ class AnalyzePhotoRequest(BaseModel):
 
 class StylizeRequest(BaseModel):
     photo_path: str
+    email: Optional[str] = None
 
 
 class IndustrySuggestRequest(BaseModel):

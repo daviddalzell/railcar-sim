@@ -178,21 +178,38 @@ function _applyStylizeQuotaUI() {
   updateDefaultImageOffer();
 }
 
-async function runStylize() {
+// The demo (no login) gates stylize behind an email, collected once and
+// reused from localStorage — not a confirm-link flow like trial signup,
+// since nothing gets provisioned here; the per-email lifetime cap plus the
+// existing hourly/daily global caps (demo_limits.py) do the real cost-limiting.
+const DEMO_STYLIZE_EMAIL_KEY = "demo_stylize_email";
+
+function runStylize() {
   if (stylizeQuotaExceeded) return;
+  if (document.getElementById("demo-banner") && !localStorage.getItem(DEMO_STYLIZE_EMAIL_KEY)) {
+    $("#demo-stylize-email").value = "";
+    hide($("#demo-stylize-email-error"));
+    $("#demo-stylize-email-dialog").showModal();
+    return;
+  }
+  _doStylize();
+}
+
+async function _doStylize() {
   hide($("#stylize-idle"));
   hide($("#stylize-result"));
   hide($("#stylize-error"));
   show($("#stylize-processing"));
+  const email = localStorage.getItem(DEMO_STYLIZE_EMAIL_KEY) || undefined;
   try {
-    const result = await api("POST", "/api/cars/stylize", { photo_path: appState.photoPath });
+    const result = await api("POST", "/api/cars/stylize", { photo_path: appState.photoPath, email });
     stylizedPath = result.stylized_path;
     $("#stylize-preview").src = result.url;
     hide($("#stylize-processing"));
     show($("#stylize-result"));
   } catch (err) {
     hide($("#stylize-processing"));
-    if (err.status === 402) {
+    if (err.status === 402 || err.status === 403) {
       stylizeQuotaExceeded = true;
       $("#stylize-error-msg").textContent = err.message;
       show($("#stylize-error"));
@@ -205,6 +222,18 @@ async function runStylize() {
     }
   }
 }
+
+$("#btn-demo-stylize-email-submit").addEventListener("click", () => {
+  const email = $("#demo-stylize-email").value.trim();
+  if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    $("#demo-stylize-email-error").textContent = "Please enter a valid email address.";
+    show($("#demo-stylize-email-error"));
+    return;
+  }
+  localStorage.setItem(DEMO_STYLIZE_EMAIL_KEY, email.toLowerCase());
+  $("#demo-stylize-email-dialog").close();
+  _doStylize();
+});
 
 $("#btn-add-car").addEventListener("click", () => {
   addMode = "photo";

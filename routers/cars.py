@@ -16,7 +16,7 @@ from starlette.requests import Request
 import storage
 from auth import get_current_user
 from database import get_db
-from models import Car, Location, MovementLog, Waybill
+from models import Car, DemoImageQuota, Location, MovementLog, Waybill
 from converters import car_to_dict, waybill_to_dict
 from schemas import AnalyzePhotoRequest, CarCreate, CarSlotsUpdate, CarUpdate, StylizeRequest
 from vision import analyze_car_photo, call_with_retry, get_provider
@@ -177,11 +177,27 @@ def analyze_existing_photo(request: Request, data: AnalyzePhotoRequest):
 
 
 @router.post("/cars/stylize")
-def stylize_car_photo(request: Request, data: StylizeRequest):
+def stylize_car_photo(request: Request, data: StylizeRequest, db: Session = Depends(get_db)):
     from auth import is_demo
     import demo_limits
-    if is_demo(request) and not demo_limits.check_and_increment("stylize"):
-        raise HTTPException(429, "Demo stylize limit reached (5/hr) — subscribe to use AI features on your own layout.")
+    demo_quota = None
+    if is_demo(request):
+        if not demo_limits.check_and_increment("stylize"):
+            raise HTTPException(429, "Demo stylize limit reached (5/hr) — subscribe to use AI features on your own layout.")
+        email = (data.email or "").strip().lower()
+        if not email:
+            raise HTTPException(401, "Enter your email to generate images on the demo.")
+        demo_quota = db.query(DemoImageQuota).filter_by(email=email).first()
+        if not demo_quota:
+            demo_quota = DemoImageQuota(email=email)
+            db.add(demo_quota)
+            db.flush()
+        if demo_quota.stylize_count >= demo_limits.STYLIZE_EMAIL_LIMIT:
+            raise HTTPException(
+                403,
+                f"You've used all {demo_limits.STYLIZE_EMAIL_LIMIT} free image generations for "
+                "this email — subscribe to keep generating on your own layout.",
+            )
     _check_geo(request, getattr(request.state, "tenant", None))
     from google import genai
     from google.genai import types
@@ -252,6 +268,14 @@ def stylize_car_photo(request: Request, data: StylizeRequest):
     tenant = getattr(request.state, "tenant", None)
     folder = getattr(tenant, "schema_name", None) or "uploads"
     stylized_path = storage.upload(filename, img_bytes, "image/png", folder=folder)
+
+    if demo_quota is not None:
+        # Only counted against the user's lifetime cap on an actual
+        # generated image — a transient failure above shouldn't cost them
+        # part of their free allowance.
+        demo_quota.stylize_count += 1
+        db.commit()
+
     return {"stylized_path": stylized_path, "url": storage.photo_url(stylized_path)}
 
 

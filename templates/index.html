@@ -1094,6 +1094,22 @@
     </article>
   </dialog>
 
+  <dialog id="demo-stylize-email-dialog">
+    <article>
+      <header>
+        <button aria-label="Close" rel="prev"></button>
+        <h3>Free Image Generation</h3>
+      </header>
+      <p>The demo offers a few free AI-generated car illustrations. Enter your email to continue — no account needed.</p>
+      <label>Email <input type="email" id="demo-stylize-email" placeholder="you@example.com" /></label>
+      <p id="demo-stylize-email-error" class="error-msg hidden"></p>
+      <footer>
+        <button type="button" id="btn-demo-stylize-email-submit">Continue</button>
+        <button type="button" class="outline secondary dialog-close">Cancel</button>
+      </footer>
+    </article>
+  </dialog>
+
   <div id="toast-container"></div>
 
   {% if supabase_url and not is_demo %}

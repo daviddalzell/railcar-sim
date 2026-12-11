@@ -108,6 +108,20 @@ class TrialSignup(Base):
     last_sent_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
 
 
+class DemoImageQuota(Base):
+    """Per-email lifetime cap on demo-tenant AI image generation (stylize).
+    Keyed by email, not a session/IP — an anonymous demo visitor types an
+    email once (no confirm link; nothing is provisioned here) and it's
+    reused from localStorage for the rest of their visits."""
+    __tablename__ = "demo_image_quota"
+    __table_args__ = {} if _is_sqlite else {"schema": "public"}
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    email: Mapped[str] = mapped_column(String, nullable=False, unique=True)
+    stylize_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
+
+
 class Location(Base):
     """Top-level grouping of tracks (e.g. a town, yard complex, or staging area).
     Formerly named SwitchingArea."""
