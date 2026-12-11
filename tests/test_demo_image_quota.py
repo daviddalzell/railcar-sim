@@ -53,6 +53,7 @@ def _make_demo(monkeypatch):
     real Gemini call so no network/API key is needed."""
     monkeypatch.setattr(auth, "is_demo", lambda request: True)
     monkeypatch.setattr("google.genai.Client", _FakeGenaiClient)
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-test-key")
 
 
 def test_stylize_requires_email_on_demo(client, db_session, monkeypatch, tmp_path):
@@ -120,6 +121,7 @@ def test_demo_limits_bucket_without_daily_limit_unaffected():
 
 def test_stylize_failed_generation_does_not_consume_quota(client, db_session, monkeypatch, tmp_path):
     monkeypatch.setattr(auth, "is_demo", lambda request: True)
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-test-key")
 
     class _BrokenModels:
         def generate_content(self, **kwargs):
