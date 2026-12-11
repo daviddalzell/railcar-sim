@@ -381,6 +381,10 @@ def get_provider(tenant=None) -> VisionProvider:
     if not cls:
         raise ValueError(f"Unknown VISION_PROVIDER '{name}'. Valid options: {list(_PROVIDERS)}")
     api_key = getattr(tenant, f"{name}_api_key", None) if tenant else None
+    # Demo-only override — see DEMO_GEMINI_API_KEY in routers/cars.py's
+    # stylize endpoint for why this isn't just the shared GEMINI_API_KEY.
+    if name == "gemini" and getattr(tenant, "slug", None) == "demo":
+        api_key = os.environ.get("DEMO_GEMINI_API_KEY") or api_key
     return cls(api_key=api_key)
 
 

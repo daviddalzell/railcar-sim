@@ -203,7 +203,15 @@ def stylize_car_photo(request: Request, data: StylizeRequest, db: Session = Depe
     from google.genai import types
 
     tenant = getattr(request.state, "tenant", None)
-    api_key = (getattr(tenant, "gemini_api_key", None) if tenant else None) or os.environ.get("GEMINI_API_KEY")
+    if is_demo(request):
+        # Deliberately not the shared GEMINI_API_KEY fallback — that's used by
+        # every un-keyed tenant, and a paid key there would silently remove
+        # the free-tier's own rate ceiling as a cost backstop for all of them,
+        # not just the demo. DEMO_GEMINI_API_KEY is demo-only and optional;
+        # until it's set, the demo keeps using the same free-tier fallback.
+        api_key = os.environ.get("DEMO_GEMINI_API_KEY") or os.environ.get("GEMINI_API_KEY")
+    else:
+        api_key = (getattr(tenant, "gemini_api_key", None) if tenant else None) or os.environ.get("GEMINI_API_KEY")
     if not api_key:
         raise HTTPException(400, "No Gemini API key configured")
 

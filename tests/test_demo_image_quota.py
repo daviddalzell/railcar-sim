@@ -11,6 +11,7 @@ import pytest
 
 import auth
 import demo_limits
+import vision
 from models import DemoImageQuota
 
 
@@ -38,7 +39,10 @@ class _FakeModels:
 
 
 class _FakeGenaiClient:
+    last_api_key = None
+
     def __init__(self, api_key=None):
+        _FakeGenaiClient.last_api_key = api_key
         self.models = _FakeModels()
 
 
@@ -140,3 +144,57 @@ def test_stylize_failed_generation_does_not_consume_quota(client, db_session, mo
     # Row may or may not exist depending on whether the failure rolled back
     # the flush, but either way it must not have counted a successful image.
     assert row is None or row.stylize_count == 0
+
+
+def test_stylize_uses_dedicated_demo_key_when_set(client, db_session, monkeypatch, tmp_path):
+    _make_demo(monkeypatch)
+    monkeypatch.setenv("DEMO_GEMINI_API_KEY", "demo-paid-key")
+    photo_path = _seed_photo(tmp_path)
+
+    r = client.post("/api/cars/stylize", json={"photo_path": photo_path, "email": "keyed@example.com"})
+    assert r.status_code == 200
+    assert _FakeGenaiClient.last_api_key == "demo-paid-key"
+
+
+def test_stylize_falls_back_to_shared_key_when_demo_key_unset(client, db_session, monkeypatch, tmp_path):
+    _make_demo(monkeypatch)
+    monkeypatch.delenv("DEMO_GEMINI_API_KEY", raising=False)
+    photo_path = _seed_photo(tmp_path)
+
+    r = client.post("/api/cars/stylize", json={"photo_path": photo_path, "email": "unkeyed@example.com"})
+    assert r.status_code == 200
+    assert _FakeGenaiClient.last_api_key == "fake-test-key"  # the GEMINI_API_KEY _make_demo sets
+
+
+def test_non_demo_tenant_never_uses_demo_key(client, db_session, monkeypatch, tmp_path):
+    monkeypatch.setattr(auth, "is_demo", lambda request: False)
+    monkeypatch.setattr("google.genai.Client", _FakeGenaiClient)
+    monkeypatch.setenv("GEMINI_API_KEY", "shared-free-key")
+    monkeypatch.setenv("DEMO_GEMINI_API_KEY", "demo-paid-key")
+    photo_path = _seed_photo(tmp_path)
+
+    r = client.post("/api/cars/stylize", json={"photo_path": photo_path})
+    assert r.status_code == 200
+    assert _FakeGenaiClient.last_api_key == "shared-free-key"
+
+
+def test_get_provider_uses_demo_key_for_demo_tenant():
+    tenant = type("Tenant", (), {"slug": "demo", "vision_provider": "gemini", "gemini_api_key": None})()
+    import os
+    os.environ["DEMO_GEMINI_API_KEY"] = "demo-paid-key"
+    try:
+        provider = vision.get_provider(tenant)
+        assert provider._api_key == "demo-paid-key"
+    finally:
+        del os.environ["DEMO_GEMINI_API_KEY"]
+
+
+def test_get_provider_ignores_demo_key_for_other_tenants():
+    tenant = type("Tenant", (), {"slug": "some-club", "vision_provider": "gemini", "gemini_api_key": "club-own-key"})()
+    import os
+    os.environ["DEMO_GEMINI_API_KEY"] = "demo-paid-key"
+    try:
+        provider = vision.get_provider(tenant)
+        assert provider._api_key == "club-own-key"
+    finally:
+        del os.environ["DEMO_GEMINI_API_KEY"]

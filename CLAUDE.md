@@ -116,7 +116,8 @@ SQLite mode uses a local `railcar.db` file. `init_db()` creates the schema autom
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | Welcome email SMTP config |
 | `DEMO_TEMPLATE_EMAIL` | Email of the Supabase user whose layout seeds the demo |
 | `VISION_PROVIDER` | AI vision provider: `gemini` (default), `openai`, or `ollama` |
-| `GEMINI_API_KEY` / `GEMINI_MODEL` | Gemini vision config |
+| `GEMINI_API_KEY` / `GEMINI_MODEL` | Gemini vision config — shared free-tier fallback used by any tenant without its own key |
+| `DEMO_GEMINI_API_KEY` | Paid Gemini key used **only** for the public demo tenant's AI calls (analysis + stylize). Deliberately separate from `GEMINI_API_KEY` so a paid demo key can't silently become the fallback for every other un-keyed tenant too. Optional — unset, the demo keeps using `GEMINI_API_KEY`. Demo-side cost is bounded by `demo_limits.py` (hourly + daily caps) and the per-email lifetime cap on stylize (`demo_image_quota` table) regardless of which key is active. |
 | `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | Anthropic (Claude) config |
 | `OPENAI_API_KEY` / `OPENAI_MODEL` | OpenAI config |
 | `OLLAMA_BASE_URL` / `OLLAMA_MODEL` / `OLLAMA_NUM_CTX` / `OLLAMA_MAX_IMAGE_PX` | Local Ollama config |
