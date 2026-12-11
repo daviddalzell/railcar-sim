@@ -5,6 +5,18 @@
    operations-list row. Active-session rendering lives in session.css;
    dispatcher/consist rendering lives in dispatcher.css. */
 
+/* Not on Google Fonts — self-hosted from jsDelivr (same CDN already used
+   for Pico CSS), matching a real 7-segment LED clock face rather than a
+   generic monospace stand-in. */
+@font-face {
+  font-family: "DSEG7Classic";
+  src: url("https://cdn.jsdelivr.net/npm/dseg@0.46.0/fonts/DSEG7-Classic/DSEG7Classic-Bold.woff2") format("woff2"),
+       url("https://cdn.jsdelivr.net/npm/dseg@0.46.0/fonts/DSEG7-Classic/DSEG7Classic-Bold.woff") format("woff");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 .ops-row {
   display: flex;
   align-items: center;
@@ -43,10 +55,10 @@
 }
 
 #clock-time {
-  font-family: "Courier New", Courier, monospace;
-  font-size: 1.4rem;
+  font-family: "DSEG7Classic", "Courier New", Courier, monospace;
+  font-size: 1.6rem;
   font-weight: 700;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.05em;
   color: #e8f5e9;
   min-width: 4.5ch;
 }
