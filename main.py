@@ -23,7 +23,7 @@ else:
 logger = logging.getLogger("waypoint")
 
 from fastapi import FastAPI
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.requests import Request
@@ -170,10 +170,31 @@ def robots_txt(request: Request):
     all. Only the public marketing host should be crawlable."""
     tenant = getattr(request.state, "tenant", None)
     if tenant is None:
-        content = "User-agent: *\nDisallow: /api/\nDisallow: /admin\n"
+        content = "User-agent: *\nDisallow: /api/\nDisallow: /admin\n\nSitemap: https://waypoint-ops.com/sitemap.xml\n"
     else:
         content = "User-agent: *\nDisallow: /\n"
     return PlainTextResponse(content)
+
+
+_SITEMAP_PATHS = ["/", "/signup", "/trial", "/updates", "/updates/rfc-layout-setup-rename"]
+
+
+@app.get("/sitemap.xml", include_in_schema=False)
+def sitemap_xml():
+    """Only the public marketing pages — tenant/demo subdomains are
+    intentionally excluded (see /robots.txt) since they're private operator
+    apps, not search content."""
+    urls = "\n".join(
+        f"  <url><loc>https://waypoint-ops.com{path}</loc></url>"
+        for path in _SITEMAP_PATHS
+    )
+    content = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"{urls}\n"
+        "</urlset>\n"
+    )
+    return Response(content, media_type="application/xml")
 
 
 @app.get("/redeem")
