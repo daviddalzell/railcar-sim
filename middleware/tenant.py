@@ -6,13 +6,13 @@ from datetime import datetime, timezone
 
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import RedirectResponse, Response
 
 from database import SessionLocal, _is_sqlite
 
 # Paths that bypass tenant resolution entirely
 _BYPASS_PATHS = {"/health", "/static", "/favicon.ico", "/signup", "/auth/confirm", "/redeem", "/admin", "/updates", "/trial", "/api/trial-signup", "/api/trial-confirm"}
-_BYPASS_SLUGS = {"www", "api", "waypoint-ops"}
+_BYPASS_SLUGS = {"api", "waypoint-ops"}
 
 
 @dataclass
@@ -96,6 +96,17 @@ class TenantMiddleware(BaseHTTPMiddleware):
 
         host = request.headers.get("host", "")
         slug = host.split(".")[0].split(":")[0]
+
+        # www duplicated the apex domain's content verbatim with no canonical
+        # signal between the two, which Google Search Console flags as
+        # "Duplicate without user-selected canonical" — redirect instead of
+        # serving the same page under both hosts.
+        if slug == "www":
+            apex_host = host.split(".", 1)[1]
+            target = f"https://{apex_host}{request.url.path}"
+            if request.url.query:
+                target += f"?{request.url.query}"
+            return RedirectResponse(target, status_code=301)
 
         if slug in _BYPASS_SLUGS:
             request.state.tenant = None
