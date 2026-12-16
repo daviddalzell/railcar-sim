@@ -88,25 +88,27 @@ class TenantMiddleware(BaseHTTPMiddleware):
             request.state.tenant = _LOCAL_TENANT
             return await call_next(request)
 
-        # Static files and health don't need a tenant
-        path = request.url.path
-        if any(path.startswith(p) for p in _BYPASS_PATHS):
-            request.state.tenant = None
-            return await call_next(request)
-
         host = request.headers.get("host", "")
         slug = host.split(".")[0].split(":")[0]
 
         # www duplicated the apex domain's content verbatim with no canonical
         # signal between the two, which Google Search Console flags as
         # "Duplicate without user-selected canonical" — redirect instead of
-        # serving the same page under both hosts.
+        # serving the same page under both hosts. Checked before the
+        # path-bypass list below so it applies to every path (e.g. /redeem),
+        # not just the ones that would otherwise reach tenant resolution.
         if slug == "www":
             apex_host = host.split(".", 1)[1]
             target = f"https://{apex_host}{request.url.path}"
             if request.url.query:
                 target += f"?{request.url.query}"
             return RedirectResponse(target, status_code=301)
+
+        # Static files and health don't need a tenant
+        path = request.url.path
+        if any(path.startswith(p) for p in _BYPASS_PATHS):
+            request.state.tenant = None
+            return await call_next(request)
 
         if slug in _BYPASS_SLUGS:
             request.state.tenant = None
