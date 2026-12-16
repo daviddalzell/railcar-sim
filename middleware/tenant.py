@@ -138,4 +138,10 @@ class TenantMiddleware(BaseHTTPMiddleware):
             request.state.subscription_warning = True
 
         request.state.tenant = tenant
-        return await call_next(request)
+        response = await call_next(request)
+        # Belt-and-suspenders alongside /robots.txt: tenant subdomains are
+        # private operator apps (including the public demo), never meant to
+        # be search results. This header covers API/JSON responses too, not
+        # just HTML, in case a crawler already found a direct link.
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
+        return response

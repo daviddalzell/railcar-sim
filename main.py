@@ -23,6 +23,7 @@ else:
 logger = logging.getLogger("waypoint")
 
 from fastapi import FastAPI
+from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.requests import Request
@@ -159,6 +160,20 @@ _PROVIDER_LABELS = {
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/robots.txt", include_in_schema=False)
+def robots_txt(request: Request):
+    """Tenant subdomains are private operator apps, not public search
+    content — API routes were turning up in Google's index (crawled via
+    JS fetch() calls during page rendering) since no robots.txt existed at
+    all. Only the public marketing host should be crawlable."""
+    tenant = getattr(request.state, "tenant", None)
+    if tenant is None:
+        content = "User-agent: *\nDisallow: /api/\nDisallow: /admin\n"
+    else:
+        content = "User-agent: *\nDisallow: /\n"
+    return PlainTextResponse(content)
 
 
 @app.get("/redeem")
