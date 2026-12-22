@@ -468,6 +468,7 @@ function renderLocationTree() {
       $("#tf-capacity").value = "";
       $("#tf-group-id").value = btn.dataset.groupId || "";
       $("#tf-edit-id").value = "";
+      $("#track-form").scrollIntoView({ behavior: "smooth", block: "center" });
     });
   });
 
@@ -480,6 +481,7 @@ function renderLocationTree() {
       $("#lg-capacity").value = group.car_capacity ?? "";
       $("#lg-edit-id").value = group.id;
       showOnlyLayoutForm($("#lg-form"));
+      $("#lg-form").scrollIntoView({ behavior: "smooth", block: "center" });
     });
   });
 
@@ -511,6 +513,7 @@ function renderLocationTree() {
       $("#tf-capacity").value = t.car_capacity ?? "";
       $("#tf-group-id").value = t.location_id || "";
       $("#tf-edit-id").value = t.id;
+      $("#track-form").scrollIntoView({ behavior: "smooth", block: "center" });
     });
   });
 
@@ -797,6 +800,7 @@ $("#btn-add-location-group").addEventListener("click", () => {
   $("#lg-capacity").value = "";
   $("#lg-edit-id").value = "";
   showOnlyLayoutForm($("#lg-form"));
+  $("#lg-form").scrollIntoView({ behavior: "smooth", block: "center" });
 });
 $("#btn-cancel-lg").addEventListener("click", () => hide($("#lg-form")));
 $("#lg-form").addEventListener("submit", async e => {
